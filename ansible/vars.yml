@@ -18,3 +18,10 @@ letsencrypt_email: gurpiyar656@gmail.com
 registry_host: docker.io
 # postgres_password and jwt_secret are required by templates/env.j2. Jenkins passes them
 # from the 'postgres-password' and 'jwt-secret' credentials (-e @file); never store them here.
+# Daily S3 backup (playbook-backup.yml)
+backup_s3_bucket: "my-app-backups-1"
+backup_s3_prefix: backups
+backup_cron_hour: "7"           # server time (UTC on EC2 by default)
+backup_cron_minute: "0"
+backup_local_keep_days: 3
+backup_sns_topic_arn: "arn:aws:sns:us-east-1:905221883480:backup-alerts"

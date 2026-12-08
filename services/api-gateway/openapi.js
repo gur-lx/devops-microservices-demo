@@ -183,6 +183,12 @@ module.exports = {
           201: itemResponse('AccountResponse'), 400: badRequest,
           409: { description: 'Username or email already registered' },
           429: { description: 'Too many registrations from this client' },
+        tags: ['auth'], summary: 'Create an account (stored in PostgreSQL) and receive a JWT',
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/RegisterRequest' } } } },
+        responses: {
+          201: { description: 'Created', content: { 'application/json': { schema: { $ref: '#/components/schemas/LoginResponse' } } } },
+          400: badRequest,
+          409: { description: 'Username or email already registered', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
         },
       },
     },
@@ -190,6 +196,8 @@ module.exports = {
       post: {
         tags: ['auth'], summary: 'Sign in with username or email (sets the HttpOnly sid cookie)',
         requestBody: jsonBody('LoginRequest'),
+        tags: ['auth'], summary: 'Log in with username or email and receive a JWT',
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/LoginRequest' } } } },
         responses: {
           200: itemResponse('AccountResponse'),
           401: { description: 'Invalid credentials', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
@@ -205,6 +213,44 @@ module.exports = {
     },
     '/api/auth/accounts/count': {
       get: { tags: ['auth'], summary: 'Number of registered accounts', responses: { 200: { description: 'OK' } } },
+    '/api/auth/me': {
+      get: {
+        tags: ['auth'], summary: 'Get the signed-in user',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: itemResponse('Account'),
+          401: { description: 'Missing, invalid or expired token', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+        },
+      },
+    },
+
+    '/api/auth/logout': {
+      post: { tags: ['auth'], summary: 'Sign out (clears the session cookie)', responses: { 204: { description: 'Signed out' } } },
+    },
+    '/api/auth/authorize/{area}': {
+      get: {
+        tags: ['auth'], summary: 'Check page access (used by nginx auth_request)',
+        parameters: [{ name: 'area', in: 'path', required: true, schema: { type: 'string', enum: ['docs', 'admin'] } }],
+        responses: { 204: { description: 'Allowed' }, 401: { description: 'Not signed in' }, 403: { description: 'Signed in but not allowed' } },
+      },
+    },
+    '/api/auth/admin/users': {
+      get: { tags: ['auth'], summary: 'List all users (admins only)', security: [{ bearerAuth: [] }], responses: { 200: listResponse('Account'), 401: { description: 'Not signed in' }, 403: { description: 'Admins only' } } },
+    },
+    '/api/auth/admin/users/{id}': {
+      patch: {
+        tags: ['auth'], summary: "Change a user's role, documentation access or account status (admins only)",
+        description: 'Only the main admin can grant or remove admin rights or change other admins. The main admin account cannot be changed.',
+        security: [{ bearerAuth: [] }],
+        parameters: [idParam('user', 2)],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/AccessChange' } } } },
+        responses: { 200: itemResponse('Account'), 400: badRequest, 403: { description: 'Not allowed' }, 404: notFound },
+      },
+      delete: {
+        tags: ['auth'], summary: 'Delete a user (admins only)', security: [{ bearerAuth: [] }],
+        parameters: [idParam('user', 2)],
+        responses: { 204: { description: 'Deleted' }, 403: { description: 'Not allowed' }, 404: notFound },
+      },
     },
 
     '/api/shipments': {
@@ -227,6 +273,7 @@ module.exports = {
     },
   },
   components: {
+    securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
     schemas: {
       Health: { type: 'object', properties: { status: { type: 'string', example: 'ok' }, service: { type: 'string' } } },
       Error: { type: 'object', properties: { error: { type: 'string' } } },
@@ -311,6 +358,11 @@ module.exports = {
         },
       },
       AccountResponse: { type: 'object', properties: { account: { $ref: '#/components/schemas/Account' } } },
+      RegisterRequest: { type: 'object', required: ['username', 'email', 'password'], properties: { username: { type: 'string', example: 'demo_user' }, email: { type: 'string', example: 'demo@example.com' }, password: { type: 'string', format: 'password', minLength: 8 } } },
+      LoginRequest: { type: 'object', required: ['username', 'password'], properties: { username: { type: 'string', description: 'username or email', example: 'demo_user' }, password: { type: 'string', format: 'password' } } },
+      Account: { type: 'object', properties: { id: { type: 'integer' }, username: { type: 'string' }, email: { type: 'string' }, role: { type: 'string', enum: ['user', 'admin'] }, isPrimaryAdmin: { type: 'boolean' }, canViewDocs: { type: 'boolean' }, isActive: { type: 'boolean' }, createdAt: { type: 'string', format: 'date-time' }, lastLoginAt: { type: 'string', format: 'date-time', nullable: true } } },
+      AccessChange: { type: 'object', properties: { role: { type: 'string', enum: ['user', 'admin'] }, canViewDocs: { type: 'boolean' }, isActive: { type: 'boolean' } } },
+      LoginResponse: { type: 'object', properties: { token: { type: 'string', description: 'JWT, send as Authorization: Bearer <token>' }, user: { $ref: '#/components/schemas/Account' } } },
 
       Shipment: { type: 'object', properties: { id: { type: 'integer' }, orderId: { type: 'integer' }, carrier: { type: 'string' }, status: { type: 'string' } } },
 
