@@ -22,7 +22,7 @@ def notifyGoogleChat(String message) {
 // groovy.lang.Binding". @Field makes it an actual field of the generated
 // script class, reliably accessible from anywhere in the file.
 @Field def stageDurations = [:]
-@Field def instanceDetails = [:]
+// @Field def instanceDetails = [:]   // Terraform disabled for now
 // Uses Date instead of System.nanoTime()/currentTimeMillis() -- Jenkins'
 // script security sandbox rejects raw java.lang.System static calls by
 // default (needs manual admin approval in "In-process Script Approval"),
@@ -41,19 +41,20 @@ def timedStage(String name, Closure body) {
 pipeline {
     agent any
 
-    parameters {
-        choice(
-            name: 'INFRA_ACTION',
-            choices: ['BUILD', 'DESTROY'],
-            description: 'BUILD provisions/updates the demo EC2 instance and deploys the application. DESTROY removes the Terraform-managed demo EC2 instance and skips deployment.'
-        )
-        string(
-            name: 'SERVER_NUMBER',
-            defaultValue: '1',
-            trim: true,
-            description: 'Stable server number used for the generated key pair and PEM filename.'
-        )
-    }
+    // Terraform / EC2 parameters: disabled for now (re-enable together with the Terraform stage below).
+//     parameters {
+//         choice(
+//             name: 'INFRA_ACTION',
+//             choices: ['BUILD', 'DESTROY'],
+//             description: 'BUILD provisions/updates the demo EC2 instance and deploys the application. DESTROY removes the Terraform-managed demo EC2 instance and skips deployment.'
+//         )
+//         string(
+//             name: 'SERVER_NUMBER',
+//             defaultValue: '1',
+//             trim: true,
+//             description: 'Stable server number used for the generated key pair and PEM filename.'
+//         )
+//     }
 
     environment {
         REGISTRY        = 'docker.io/gurlx'
@@ -84,7 +85,7 @@ pipeline {
         }
 
         stage('SonarQube Analysis') {
-            when { expression { params.INFRA_ACTION == 'BUILD' } }
+            // when { expression { params.INFRA_ACTION == 'BUILD' } }   // Terraform disabled for now
             steps {
                 script {
                     timedStage('SonarQube Analysis') {
@@ -136,7 +137,7 @@ pipeline {
         }
 
         stage('Quality Gate') {
-            when { expression { params.INFRA_ACTION == 'BUILD' } }
+            // when { expression { params.INFRA_ACTION == 'BUILD' } }   // Terraform disabled for now
             steps {
                 script {
                     timedStage('Quality Gate') {
@@ -155,7 +156,7 @@ pipeline {
         }
 
         stage('Build images') {
-            when { expression { params.INFRA_ACTION == 'BUILD' } }
+            // when { expression { params.INFRA_ACTION == 'BUILD' } }   // Terraform disabled for now
             steps {
                 script {
                     timedStage('Build images') {
@@ -169,7 +170,7 @@ pipeline {
         }
 
         stage('Push images') {
-            when { expression { params.INFRA_ACTION == 'BUILD' } }
+            // when { expression { params.INFRA_ACTION == 'BUILD' } }   // Terraform disabled for now
             steps {
                 script {
                     timedStage('Push images') {
@@ -190,7 +191,7 @@ pipeline {
         }
 
         stage('Deploy to server') {
-            when { expression { params.INFRA_ACTION == 'BUILD' } }
+            // when { expression { params.INFRA_ACTION == 'BUILD' } }   // Terraform disabled for now
             steps {
                 script {
                     timedStage('Deploy to server') {
@@ -236,108 +237,116 @@ pipeline {
             }
         }
 
-        // Demo only: on a successful build, provision exactly one EC2
-        // instance via Terraform. Not an auto-scaler -- proves Jenkins can
-        // drive infrastructure-as-code. Placed last so it only runs once
-        // everything before it (build/push/deploy) has already succeeded.
-        //
-        // Docker-outside-of-Docker gotcha: `docker run` here talks to the
-        // HOST's docker daemon (via the mounted socket), so -v sources must
-        // be paths that exist on the HOST, not inside this Jenkins
-        // container. jenkins_home is a named volume, not literally a host
-        // folder at /var/jenkins_home -- so we mount the volume BY NAME
-        // (which Docker resolves correctly regardless of container) rather
-        // than reusing the in-container path string, which would silently
-        // bind an empty, newly-created host directory instead.
-        stage('Manage demo EC2 instance (Terraform)') {
-            steps {
-                sh """
-                    docker run --rm -v jenkins_home:/var/jenkins_home -w ${WORKSPACE}/terraform hashicorp/terraform:latest init -input=false
-                """
-                script {
-                    if (!(params.SERVER_NUMBER ==~ /[0-9]+/)) {
-                        error('SERVER_NUMBER must contain digits only.')
-                    }
-                    timedStage('Manage demo EC2 instance (Terraform)') {
-                        if (params.INFRA_ACTION == 'DESTROY') {
-                            sh """
-                                docker run --rm -v jenkins_home:/var/jenkins_home -w ${WORKSPACE}/terraform hashicorp/terraform:latest destroy -auto-approve -input=false -var=build_number=${BUILD_NUMBER} -var=server_number=${params.SERVER_NUMBER}
-                            """
-                        } else {
-                            // -replace forces these three to be destroyed and recreated on
-                            // EVERY build, regardless of whether their config changed --
-                            // that's what makes each build's PEM genuinely new (AWS ties an
-                            // SSH key to instance launch; there's no way to rotate the key
-                            // on a running instance without relaunching it). This is a
-                            // deliberate tradeoff: you get a fresh key every time, at the
-                            // cost of losing the "same instance persists" behavior and a
-                            // slower build (full instance boot each run).
-                            sh """
-                                docker run --rm -v jenkins_home:/var/jenkins_home -w ${WORKSPACE}/terraform hashicorp/terraform:latest apply -auto-approve -input=false -replace=tls_private_key.demo -replace=aws_key_pair.demo -replace=aws_instance.demo -var=build_number=${BUILD_NUMBER} -var=server_number=${params.SERVER_NUMBER}
-                                docker run --rm -v jenkins_home:/var/jenkins_home -w ${WORKSPACE}/terraform hashicorp/terraform:latest output -raw private_key_pem > terraform/server-${params.SERVER_NUMBER}-build-${BUILD_NUMBER}.pem
-                            """
-                            // Individual -raw calls instead of parsing `terraform output -json`
-                            // with a Groovy JSON library -- Jenkins' script sandbox rejects
-                            // `new groovy.json.JsonSlurperClassic()` (needs manual admin
-                            // approval), so this avoids that dependency entirely.
-                            def tfOutput = { String name ->
-                                sh(
-                                    returnStdout: true,
-                                    script: "docker run --rm -v jenkins_home:/var/jenkins_home -w ${WORKSPACE}/terraform hashicorp/terraform:latest output -raw ${name}"
-                                ).trim()
-                            }
-                            instanceDetails = [
-                                instance_id:       [value: tfOutput('instance_id')],
-                                public_ip:         [value: tfOutput('public_ip')],
-                                private_ip:        [value: tfOutput('private_ip')],
-                                availability_zone: [value: tfOutput('availability_zone')],
-                                key_name:          [value: tfOutput('key_name')],
-                            ]
-                            sh "chmod 600 terraform/server-${params.SERVER_NUMBER}-build-${BUILD_NUMBER}.pem"
-                            archiveArtifacts artifacts: "terraform/server-${params.SERVER_NUMBER}-build-${BUILD_NUMBER}.pem", fingerprint: true
-                        }
-                    }
-                }
-            }
-        }
+        // ---- Terraform stage: disabled for now. Uncomment (with the parameters block) to re-enable. ----
+//         // Demo only: on a successful build, provision exactly one EC2
+//         // instance via Terraform. Not an auto-scaler -- proves Jenkins can
+//         // drive infrastructure-as-code. Placed last so it only runs once
+//         // everything before it (build/push/deploy) has already succeeded.
+//         //
+//         // Docker-outside-of-Docker gotcha: `docker run` here talks to the
+//         // HOST's docker daemon (via the mounted socket), so -v sources must
+//         // be paths that exist on the HOST, not inside this Jenkins
+//         // container. jenkins_home is a named volume, not literally a host
+//         // folder at /var/jenkins_home -- so we mount the volume BY NAME
+//         // (which Docker resolves correctly regardless of container) rather
+//         // than reusing the in-container path string, which would silently
+//         // bind an empty, newly-created host directory instead.
+//         stage('Manage demo EC2 instance (Terraform)') {
+//             steps {
+//                 sh """
+//                     docker run --rm -v jenkins_home:/var/jenkins_home -w ${WORKSPACE}/terraform hashicorp/terraform:latest init -input=false
+//                 """
+//                 script {
+//                     if (!(params.SERVER_NUMBER ==~ /[0-9]+/)) {
+//                         error('SERVER_NUMBER must contain digits only.')
+//                     }
+//                     timedStage('Manage demo EC2 instance (Terraform)') {
+//                         if (params.INFRA_ACTION == 'DESTROY') {
+//                             sh """
+//                                 docker run --rm -v jenkins_home:/var/jenkins_home -w ${WORKSPACE}/terraform hashicorp/terraform:latest destroy -auto-approve -input=false -var=build_number=${BUILD_NUMBER} -var=server_number=${params.SERVER_NUMBER}
+//                             """
+//                         } else {
+//                             // -replace forces these three to be destroyed and recreated on
+//                             // EVERY build, regardless of whether their config changed --
+//                             // that's what makes each build's PEM genuinely new (AWS ties an
+//                             // SSH key to instance launch; there's no way to rotate the key
+//                             // on a running instance without relaunching it). This is a
+//                             // deliberate tradeoff: you get a fresh key every time, at the
+//                             // cost of losing the "same instance persists" behavior and a
+//                             // slower build (full instance boot each run).
+//                             sh """
+//                                 docker run --rm -v jenkins_home:/var/jenkins_home -w ${WORKSPACE}/terraform hashicorp/terraform:latest apply -auto-approve -input=false -replace=tls_private_key.demo -replace=aws_key_pair.demo -replace=aws_instance.demo -var=build_number=${BUILD_NUMBER} -var=server_number=${params.SERVER_NUMBER}
+//                                 docker run --rm -v jenkins_home:/var/jenkins_home -w ${WORKSPACE}/terraform hashicorp/terraform:latest output -raw private_key_pem > terraform/server-${params.SERVER_NUMBER}-build-${BUILD_NUMBER}.pem
+//                             """
+//                             // Individual -raw calls instead of parsing `terraform output -json`
+//                             // with a Groovy JSON library -- Jenkins' script sandbox rejects
+//                             // `new groovy.json.JsonSlurperClassic()` (needs manual admin
+//                             // approval), so this avoids that dependency entirely.
+//                             def tfOutput = { String name ->
+//                                 sh(
+//                                     returnStdout: true,
+//                                     script: "docker run --rm -v jenkins_home:/var/jenkins_home -w ${WORKSPACE}/terraform hashicorp/terraform:latest output -raw ${name}"
+//                                 ).trim()
+//                             }
+//                             instanceDetails = [
+//                                 instance_id:       [value: tfOutput('instance_id')],
+//                                 public_ip:         [value: tfOutput('public_ip')],
+//                                 private_ip:        [value: tfOutput('private_ip')],
+//                                 availability_zone: [value: tfOutput('availability_zone')],
+//                                 key_name:          [value: tfOutput('key_name')],
+//                             ]
+//                             sh "chmod 600 terraform/server-${params.SERVER_NUMBER}-build-${BUILD_NUMBER}.pem"
+//                             archiveArtifacts artifacts: "terraform/server-${params.SERVER_NUMBER}-build-${BUILD_NUMBER}.pem", fingerprint: true
+//                         }
+//                     }
+//                 }
+//             }
+//         }
     }
 
     post {
         success {
-            script {
-                if (params.INFRA_ACTION == 'DESTROY') {
-                    echo "Demo EC2 instance destroyed (build ${IMAGE_TAG}). Stage durations: ${stageDurations}"
-                    notifyGoogleChat("""⚠️ *${JOB_NAME}* build #${BUILD_NUMBER}: EC2 server #${params.SERVER_NUMBER} destroyed.
+            echo "Deployed build ${IMAGE_TAG} to ${DOMAIN}. Stage durations: ${stageDurations}"
+            notifyGoogleChat("""✅ *${JOB_NAME}* build #${BUILD_NUMBER} deployed to https://${DOMAIN}.
 Stage durations: ${stageDurations}
 <${BUILD_URL}|View build>""")
-                } else {
-                    def details = [
-                        id: instanceDetails.instance_id?.value ?: 'n/a',
-                        publicIp: instanceDetails.public_ip?.value ?: 'n/a',
-                        privateIp: instanceDetails.private_ip?.value ?: 'n/a',
-                        zone: instanceDetails.availability_zone?.value ?: 'n/a',
-                        key: instanceDetails.key_name?.value ?: "jenkins-demo-server-${params.SERVER_NUMBER}",
-                        pem: "${BUILD_URL}artifact/terraform/server-${params.SERVER_NUMBER}-build-${BUILD_NUMBER}.pem"
-                    ]
-                    echo "Deployed build ${IMAGE_TAG}. Instance: ${details}. Stage durations: ${stageDurations}"
-                    notifyGoogleChat("""✅ *${JOB_NAME}* build #${BUILD_NUMBER} succeeded.
-Instance: ${details.id}
-Public IP: ${details.publicIp}
-Private IP: ${details.privateIp}
-Availability zone: ${details.zone}
-AWS key pair: ${details.key}
-PEM: protected Jenkins artifact — ${details.pem}
-Stage durations: ${stageDurations}
-<${BUILD_URL}|View build>""")
-                }
-            }
         }
+        // Previous success handler with the Terraform/EC2 details, disabled for now:
+//         success {
+//             script {
+//                 if (params.INFRA_ACTION == 'DESTROY') {
+//                     echo "Demo EC2 instance destroyed (build ${IMAGE_TAG}). Stage durations: ${stageDurations}"
+//                     notifyGoogleChat("""⚠️ *${JOB_NAME}* build #${BUILD_NUMBER}: EC2 server #${params.SERVER_NUMBER} destroyed.
+// Stage durations: ${stageDurations}
+// <${BUILD_URL}|View build>""")
+//                 } else {
+//                     def details = [
+//                         id: instanceDetails.instance_id?.value ?: 'n/a',
+//                         publicIp: instanceDetails.public_ip?.value ?: 'n/a',
+//                         privateIp: instanceDetails.private_ip?.value ?: 'n/a',
+//                         zone: instanceDetails.availability_zone?.value ?: 'n/a',
+//                         key: instanceDetails.key_name?.value ?: "jenkins-demo-server-${params.SERVER_NUMBER}",
+//                         pem: "${BUILD_URL}artifact/terraform/server-${params.SERVER_NUMBER}-build-${BUILD_NUMBER}.pem"
+//                     ]
+//                     echo "Deployed build ${IMAGE_TAG}. Instance: ${details}. Stage durations: ${stageDurations}"
+//                     notifyGoogleChat("""✅ *${JOB_NAME}* build #${BUILD_NUMBER} succeeded.
+// Instance: ${details.id}
+// Public IP: ${details.publicIp}
+// Private IP: ${details.privateIp}
+// Availability zone: ${details.zone}
+// AWS key pair: ${details.key}
+// PEM: protected Jenkins artifact — ${details.pem}
+// Stage durations: ${stageDurations}
+// <${BUILD_URL}|View build>""")
+//                 }
+//             }
+//         }
         failure {
             echo "Pipeline failed - deployment did not run or was interrupted."
             notifyGoogleChat("❌ *${JOB_NAME}* build #${BUILD_NUMBER} failed. <${BUILD_URL}console|View console log>")
         }
         always {
-            sh "rm -f terraform/server-${params.SERVER_NUMBER}-build-${BUILD_NUMBER}.pem || true"
+            // sh "rm -f terraform/server-${params.SERVER_NUMBER}-build-${BUILD_NUMBER}.pem || true"   // Terraform disabled for now
             sh 'docker logout || true'
         }
     }
