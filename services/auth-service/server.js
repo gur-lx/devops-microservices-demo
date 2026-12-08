@@ -2,7 +2,7 @@
 // Accounts (username, email, bcrypt password hash) live in PostgreSQL schema auth_svc.
 // A session is a signed JWT stored in an HttpOnly cookie, so page scripts can never read it.
 // The API gateway verifies the same cookie on protected routes.
-const crypto = require('crypto');
+const crypto = require('node:crypto');
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -113,7 +113,7 @@ function startSession(res, account) {
   const token = jwt.sign(
     { sub: String(account.id), uid: account.user_id, username: account.username, role: account.role },
     JWT_SECRET, { expiresIn: `${SESSION_HOURS}h` });
-  res.cookie(COOKIE_NAME, token, { ...COOKIE_OPTIONS, maxAge: SESSION_HOURS * 3600_000 });
+  res.cookie(COOKIE_NAME, token, { ...COOKIE_OPTIONS, maxAge: SESSION_HOURS * 3_600_000 });
 }
 
 function readToken(req) {

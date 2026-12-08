@@ -42,7 +42,8 @@
   function setMessage(text, kind) {
     const el = form.querySelector('.auth-msg');
     el.textContent = text || '';
-    el.className = `auth-msg ${kind ? `auth-msg-${kind}` : ''}`;
+    const kindClass = kind ? `auth-msg-${kind}` : '';
+    el.className = `auth-msg ${kindClass}`;
   }
 
   function markInvalid(input, invalid) {

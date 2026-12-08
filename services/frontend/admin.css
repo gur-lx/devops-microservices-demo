@@ -45,7 +45,7 @@
 
 .row-locked td { color: var(--text-dim); }
 
-.admin-main .auth-message { margin-top: 14px; }
+.admin-main .auth-message { display: block; margin-top: 14px; }
 
 .visually-hidden {
   position: absolute;

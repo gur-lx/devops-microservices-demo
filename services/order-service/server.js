@@ -6,7 +6,7 @@
 //   4. insert the order lines in one transaction; if that fails, release the stock and refund the payment
 //   5. clear the cart
 // The card number and CVC are only forwarded to payment-service. They are never stored or logged here.
-const crypto = require('crypto');
+const crypto = require('node:crypto');
 const { Pool } = require('pg');
 const { requiredEnv, wrap, toId, createApp, addHealthRoute, startIfMain, appendLog } = require('./service-kit');
 
@@ -188,7 +188,7 @@ app.post('/orders', wrap(async (req, res) => {
 app.post('/orders/checkout', wrap(async (req, res) => {
   const uid = toId(req.headers['x-user-id']);
   if (!uid) return res.status(401).json({ error: 'sign in required' });
-  const card = (req.body || {}).card;
+  const card = req.body?.card;
   if (!card || typeof card !== 'object' || Array.isArray(card)) return res.status(400).json({ error: 'card details are required' });
   const userHeaders = { 'X-User-Id': String(uid) };
 

@@ -95,6 +95,7 @@ async function checkHealth(service, path) {
     setText(latencyEl, `${elapsed}ms`);
     setText(statusEl, 'healthy');
   } catch (err) {
+    console.warn(`${service} health check failed:`, err.message);
     if (dot.className !== 'dot dot-down') dot.className = 'dot dot-down';
     card.classList.add('is-down');
     card.classList.remove('is-ok');
@@ -116,6 +117,7 @@ async function loadUsers() {
     count.textContent = users.length;
     body.innerHTML = users.map(u => `<tr><td>${escapeHtml(u.id)}</td><td>${escapeHtml(u.name)}</td></tr>`).join('');
   } catch (err) {
+    console.warn('load users failed:', err.message);
     body.innerHTML = '<tr><td colspan="2" class="empty-row">could not reach user-service</td></tr>';
   }
 }
@@ -129,6 +131,7 @@ async function loadProducts() {
     count.textContent = products.length;
     body.innerHTML = products.map(p => `<tr><td>${escapeHtml(p.id)}</td><td>${escapeHtml(p.name)}</td><td>$${Number(p.price).toFixed(2)}</td></tr>`).join('');
   } catch (err) {
+    console.warn('load products failed:', err.message);
     body.innerHTML = '<tr><td colspan="3" class="empty-row">could not reach product-service</td></tr>';
   }
 }
@@ -142,6 +145,7 @@ async function loadOrders() {
     count.textContent = orders.length;
     body.innerHTML = orders.map(o => `<tr><td>${escapeHtml(o.id)}</td><td>${escapeHtml(o.product)}</td><td>${escapeHtml(o.quantity)}</td><td>${escapeHtml(o.status)}</td></tr>`).join('');
   } catch (err) {
+    console.warn('load orders failed:', err.message);
     body.innerHTML = '<tr><td colspan="4" class="empty-row">could not reach order-service</td></tr>';
   }
 }
@@ -162,6 +166,7 @@ async function loadPayments() {
     count.textContent = payments.length;
     body.innerHTML = payments.map(paymentRow).join('');
   } catch (err) {
+    console.warn('load payments failed:', err.message);
     body.innerHTML = '<tr><td colspan="4" class="empty-row">could not reach payment-service</td></tr>';
   }
 }
@@ -175,6 +180,7 @@ async function loadInventory() {
     count.textContent = inventory.length;
     body.innerHTML = inventory.map(i => `<tr><td>${escapeHtml(i.id)}</td><td>${escapeHtml(i.product)}</td><td>${escapeHtml(i.stock)}</td></tr>`).join('');
   } catch (err) {
+    console.warn('load inventorys failed:', err.message);
     body.innerHTML = '<tr><td colspan="3" class="empty-row">could not reach inventory-service</td></tr>';
   }
 }
@@ -217,6 +223,7 @@ async function loadStats() {
     renderSources(stats.sources || {});
     setText(document.getElementById('stats-updated'), `updated ${new Date().toLocaleTimeString()}`);
   } catch (err) {
+    console.warn('load stats failed:', err.message);
     STAT_IDS.forEach(id => setStat(id, null));
     setText(document.getElementById('stats-updated'), 'analytics unreachable');
   }
@@ -267,7 +274,7 @@ function log(text, cls) {
   line.textContent = `[${time}] ${text}`;
   consoleLog.appendChild(line);
   while (consoleLog.children.length > 40) {
-    consoleLog.removeChild(consoleLog.firstChild);
+    consoleLog.firstChild.remove();
   }
 }
 
@@ -319,6 +326,24 @@ async function animateReturn(ok, skipGatewayHop) {
 
 let requestInFlight = false;
 
+function logResponse({ method, path, target, res, data, statusText, elapsed }) {
+  const line = `← ${target} responded ${statusText} (${elapsed}ms)`;
+  if (res.ok) {
+    log(line, 'log-ok');
+    if (Array.isArray(data)) {
+      log(`  payload: ${data.length} record(s)`, 'log-dim');
+    } else if (data && typeof data === 'object') {
+      log(`  payload: ${JSON.stringify(data)}`, 'log-dim');
+    }
+    if (method !== 'GET') toast(`${method} ${path} → ${res.status}`, 'ok');
+    return;
+  }
+  log(line, 'log-err');
+  if (data?.error) log(`  error: ${data.error}`, 'log-err');
+  if (res.status === 401) log('  hint: write requests need a session — sign in first (the gateway checks the cookie)', 'log-dim');
+  if (method !== 'GET') toast(data?.error || `${method} ${path} failed (${res.status})`, 'err');
+}
+
 async function sendApiRequest({ method, path, target, targetPort, skipGatewayHop, body }) {
   if (requestInFlight) return;
   requestInFlight = true;
@@ -346,23 +371,10 @@ async function sendApiRequest({ method, path, target, targetPort, skipGatewayHop
     ok = res.ok;
     statusText = `${res.status} ${res.statusText}`;
     const data = await res.json().catch(() => null);
-
-    if (ok) {
-      log(`← ${target} responded ${statusText} (${elapsed}ms)`, 'log-ok');
-      if (Array.isArray(data)) {
-        log(`  payload: ${data.length} record(s)`, 'log-dim');
-      } else if (data && typeof data === 'object') {
-        log(`  payload: ${JSON.stringify(data)}`, 'log-dim');
-      }
-      if (method !== 'GET') toast(`${method} ${path} → ${res.status}`, 'ok');
-    } else {
-      log(`← ${target} responded ${statusText} (${elapsed}ms)`, 'log-err');
-      if (data && data.error) log(`  error: ${data.error}`, 'log-err');
-      if (res.status === 401) log('  hint: write requests need a session — sign in first (the gateway checks the cookie)', 'log-dim');
-      if (method !== 'GET') toast((data && data.error) || `${method} ${path} failed (${res.status})`, 'err');
-    }
+    logResponse({ method, path, target, res, data, statusText, elapsed });
     await animateReturn(ok, skipGatewayHop);
   } catch (err) {
+    console.warn('API request failed:', err.message);
     await forward;
     log(`✕ request failed — ${target} unreachable`, 'log-err');
     if (method !== 'GET') toast(`${target} unreachable`, 'err');
@@ -429,6 +441,7 @@ async function loadDeployInfo() {
     setText(document.getElementById('deploy-domain'), data.domain || 'localhost');
     setText(document.getElementById('deploy-services'), data.serviceCount);
   } catch (err) {
+    console.warn('load deploy info failed:', err.message);
     setText(document.getElementById('deploy-build'), 'unreachable');
   }
 }

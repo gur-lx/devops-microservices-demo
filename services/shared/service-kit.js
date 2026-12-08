@@ -1,8 +1,8 @@
 // Shared building blocks for the Node.js services: config, Express setup, health check,
 // error handling and startup. Every image is built with ./services as the context,
 // so each Dockerfile copies this file in next to its server.js.
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 const express = require('express');
 
 // Read a required setting from the environment; stop the process if it is missing.
