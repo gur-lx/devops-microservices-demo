@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign in &mdash; DevOps Store</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
+</head>
+<body class="auth-page">
+<div class="bg-grid"></div>
+
+<header class="topbar">
+  <a class="brand brand-link" href="/" data-brand="DevOps Store" data-tagline="cloud-native microservices demo">DevOps Store</a>
+  <nav class="site-nav" id="site-nav" aria-label="Main"></nav>
+</header>
+
+<main class="auth-main">
+  <div class="auth-shell">
+    <aside class="auth-aside">
+      <h2>Welcome back</h2>
+      <p>Sign in to read the project documentation and the API reference, and to use the shop.</p>
+      <ul class="auth-points">
+        <li><span>&#128214;</span> Project documentation and Swagger API docs</li>
+        <li><span>&#128274;</span> Session in a secure HttpOnly cookie</li>
+        <li><span>&#128737;</span> Passwords stored only as bcrypt hashes</li>
+        <li><span>&#9889;</span> Verified once at the API gateway</li>
+      </ul>
+      <p class="auth-aside-foot">auth-service &middot; PostgreSQL &middot; JWT</p>
+    </aside>
+
+    <section class="auth-panel">
+      <form id="login-form" class="auth-form" novalidate>
+        <h2>Sign in</h2>
+        <p class="auth-sub">Use your username or email address.</p>
+        <div class="auth-banner" id="auth-banner" hidden></div>
+        <label class="field">
+          <span>Username or email</span>
+          <input name="login" type="text" autocomplete="username" maxlength="254" required>
+        </label>
+        <label class="field">
+          <span class="field-row">Password</span>
+          <span class="password-wrap">
+            <input name="password" type="password" autocomplete="current-password" maxlength="72" required>
+            <button class="pw-toggle" type="button" aria-label="Show password">show</button>
+          </span>
+        </label>
+        <button class="btn-primary auth-submit" type="submit">Sign in</button>
+        <p class="auth-msg" role="alert" aria-live="polite"></p>
+        <p class="auth-switch">New here? <a href="/register" id="switch-link">Create an account</a></p>
+      </form>
+    </section>
+  </div>
+</main>
+
+<footer id="site-footer"></footer>
+
+<script src="/common.js"></script>
+<script src="/login.js"></script>
+</body>
+</html>

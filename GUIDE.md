@@ -193,9 +193,9 @@ curl http://localhost:8090/api/products
 From your dev machine, once images are pushed to your registry once by hand:
 
 ```bash
-docker build -t docker.io/youruser/api-gateway:latest ./services/api-gateway
-docker build -t docker.io/youruser/user-service:latest ./services/user-service
-docker build -t docker.io/youruser/product-service:latest ./services/product-service
+docker build -f services/api-gateway/Dockerfile -t docker.io/youruser/api-gateway:latest ./services
+docker build -f services/user-service/Dockerfile -t docker.io/youruser/user-service:latest ./services
+docker build -f services/product-service/Dockerfile -t docker.io/youruser/product-service:latest ./services
 docker login
 docker push docker.io/youruser/api-gateway:latest
 docker push docker.io/youruser/user-service:latest

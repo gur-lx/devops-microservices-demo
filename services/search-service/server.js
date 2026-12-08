@@ -1,5 +1,6 @@
 const express = require('express');
 const app = express();
+app.disable('x-powered-by');
 const PORT = process.env.PORT || 3011;
 
 const catalog = ['Keyboard', 'Mouse', 'Monitor', 'Webcam', 'Headset', 'Docking Station'];

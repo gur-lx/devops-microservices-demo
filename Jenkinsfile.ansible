@@ -121,7 +121,7 @@ pipeline {
                                       -Dsonar.projectName='DevOps Microservices Demo' \
                                       -Dsonar.projectVersion=${IMAGE_TAG} \
                                       -Dsonar.sources=services \
-                                      -Dsonar.exclusions=**/node_modules/**
+                                      -Dsonar.exclusions=**/node_modules/**,**/package-lock.json
                                 """
                             }
                         }
@@ -148,7 +148,8 @@ pipeline {
                 script {
                     timedStage('Build images') {
                         SERVICES.split(' ').each { svc ->
-                            sh "docker build -t ${REGISTRY}/${svc}:${IMAGE_TAG} -t ${REGISTRY}/${svc}:latest ./services/${svc}"
+                            // Context is ./services so images can include the shared helpers in services/shared.
+                            sh "docker build -f ./services/${svc}/Dockerfile -t ${REGISTRY}/${svc}:${IMAGE_TAG} -t ${REGISTRY}/${svc}:latest ./services"
                         }
                     }
                 }
@@ -183,30 +184,41 @@ pipeline {
             steps {
                 script {
                     timedStage('Deploy to all servers (Ansible)') {
-                        def limitArg = params.DEPLOY_LIMIT?.trim() ? "--limit '${params.DEPLOY_LIMIT.trim()}'" : ''
+                        def deployLimit = params.DEPLOY_LIMIT?.trim() ?: ''
+                        if (!(deployLimit ==~ /[A-Za-z0-9_.,:*-]*/)) {
+                            error('DEPLOY_LIMIT may only contain host names, commas and * patterns.')
+                        }
 
                         // SSH key to reach the deploy hosts (reused from the
                         // main pipeline). Docker Hub creds let each host
                         // `docker login` before pulling private images; passed
                         // to the playbook as extra-vars (no_log'd in the play).
                         sshagent(credentials: ['deploy-server-ssh-key']) {
-                            withCredentials([usernamePassword(
-                                credentialsId: 'dockerhub-credentials',
-                                usernameVariable: 'DOCKER_USER',
-                                passwordVariable: 'DOCKER_PASS'
-                            )]) {
-                                sh """
-                                    cd ${ANSIBLE_DIR}
-                                    ansible-playbook ${DEPLOY_PLAYBOOK} \
-                                      -i ${WORKSPACE}/${INVENTORY_PATH} \
-                                      ${limitArg} \
-                                      -e image_tag=${IMAGE_TAG} \
-                                      -e registry=${REGISTRY} \
-                                      -e domain=${DOMAIN} \
-                                      -e letsencrypt_email=${LETSENCRYPT_EMAIL} \
-                                      -e registry_username="\$DOCKER_USER" \
-                                      -e registry_password="\$DOCKER_PASS"
-                                """
+                            withCredentials([
+                                usernamePassword(credentialsId: 'dockerhub-credentials', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS'),
+                                string(credentialsId: 'postgres-password', variable: 'POSTGRES_PASSWORD'),
+                                string(credentialsId: 'jwt-secret', variable: 'JWT_SECRET'),
+                            ]) {
+                                // Secrets go to the playbook through a 0600 vars file (-e @file),
+                                // not as command-line arguments that would show up in `ps`.
+                                withEnv(["DEPLOY_LIMIT=${deployLimit}"]) {
+                                sh '''
+                                    set -eu
+                                    umask 077
+                                    SECRETS_FILE="$WORKSPACE/deploy-secrets.json"
+                                    trap 'rm -f "$SECRETS_FILE"' EXIT
+                                    python3 -c 'import json, os; print(json.dumps({k.lower(): os.environ[k] for k in ("POSTGRES_PASSWORD", "JWT_SECRET")} | {"registry_username": os.environ["DOCKER_USER"], "registry_password": os.environ["DOCKER_PASS"]}))' > "$SECRETS_FILE"
+                                    cd "$ANSIBLE_DIR"
+                                    ansible-playbook "$DEPLOY_PLAYBOOK" \
+                                      -i "$WORKSPACE/$INVENTORY_PATH" \
+                                      ${DEPLOY_LIMIT:+--limit "$DEPLOY_LIMIT"} \
+                                      -e image_tag="$IMAGE_TAG" \
+                                      -e registry="$REGISTRY" \
+                                      -e domain="$DOMAIN" \
+                                      -e letsencrypt_email="$LETSENCRYPT_EMAIL" \
+                                      -e @"$SECRETS_FILE"
+                                '''
+                                }
                             }
                         }
                     }

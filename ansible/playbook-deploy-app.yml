@@ -40,7 +40,9 @@
         group: "{{ deploy_user }}"
         mode: "0644"
 
-    - name: Write .env for docker compose (registry + tag + domain)
+    - name: Write .env for docker compose (registry, tag, domain and secrets)
+      # Contains POSTGRES_PASSWORD and JWT_SECRET: keep them out of Ansible output.
+      no_log: true
       template:
         src: templates/env.j2
         dest: "{{ deploy_path }}/.env"

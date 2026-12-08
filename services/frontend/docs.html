@@ -4,22 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Documentation &mdash; Microservices DevOps Dashboard</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="docs.css">
-<script>
-  (function () {
-    try {
-      if (localStorage.getItem('dashboard-theme') === 'light') {
-        document.documentElement.dataset.theme = 'light';
-      }
-    } catch (error) {
-      // The docs page still defaults to dark mode when storage is unavailable.
-    }
-  }());
-</script>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/docs.css">
+<script src="/theme.js"></script>
 </head>
 <body>
 
@@ -33,10 +20,8 @@
       <p class="tagline">How this webpage works &middot; the DevOps pipeline &middot; the config files, explained</p>
     </div>
   </div>
+  <nav class="site-nav" id="site-nav" aria-label="Main"></nav>
   <div class="topbar-actions">
-    <a class="pipeline-chip pipeline-chip-link" href="/">
-      <span class="section-icon">&#8592;</span> Back to Dashboard
-    </a>
     <a class="pipeline-chip pipeline-chip-link" href="/api-docs" target="_blank" rel="noopener">
       <span class="section-icon">&#128220;</span> API Docs (Swagger)
     </a>
@@ -44,6 +29,7 @@
       <span class="theme-toggle-icon" aria-hidden="true">&#9728;</span>
       <span class="theme-toggle-label">Light mode</span>
     </button>
+    <div class="topbar-actions" id="auth-area"></div>
   </div>
 </header>
 
@@ -414,5 +400,6 @@
     setTheme(nextTheme);
   });
 </script>
+<script src="/common.js"></script>
 </body>
 </html>

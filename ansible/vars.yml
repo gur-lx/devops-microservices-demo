@@ -16,3 +16,5 @@ letsencrypt_email: gurpiyar656@gmail.com
 # registry_username / registry_password are injected at deploy time by
 # Jenkins (-e) and are intentionally NOT stored here.
 registry_host: docker.io
+# postgres_password and jwt_secret are required by templates/env.j2. Jenkins passes them
+# from the 'postgres-password' and 'jwt-secret' credentials (-e @file); never store them here.

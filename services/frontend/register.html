@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Create account &mdash; DevOps Store</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
+</head>
+<body class="auth-page">
+<div class="bg-grid"></div>
+
+<header class="topbar">
+  <a class="brand brand-link" href="/" data-brand="DevOps Store" data-tagline="cloud-native microservices demo">DevOps Store</a>
+  <nav class="site-nav" id="site-nav" aria-label="Main"></nav>
+</header>
+
+<main class="auth-main">
+  <div class="auth-shell">
+    <aside class="auth-aside">
+      <h2>Create your account</h2>
+      <p>One account unlocks the project documentation, the Swagger API reference, and the shop.</p>
+      <ul class="auth-points">
+        <li><span>&#128214;</span> Full project documentation</li>
+        <li><span>&#128722;</span> Cart saved in cart-service</li>
+        <li><span>&#128230;</span> Stock reserved by inventory-service</li>
+        <li><span>&#129534;</span> Orders kept by order-service</li>
+      </ul>
+      <p class="auth-aside-foot">Your password is hashed with bcrypt and never stored as text.</p>
+    </aside>
+
+    <section class="auth-panel">
+      <form id="register-form" class="auth-form" novalidate>
+        <h2>Create account</h2>
+        <p class="auth-sub">It takes less than a minute.</p>
+        <label class="field">
+          <span>Full name <em>(optional)</em></span>
+          <input name="fullName" type="text" autocomplete="name" maxlength="60">
+        </label>
+        <div class="field-grid">
+          <label class="field">
+            <span>Username</span>
+            <input name="username" type="text" autocomplete="username" minlength="3" maxlength="30" required>
+            <small>3&ndash;30 characters: letters, digits, _ . -</small>
+          </label>
+          <label class="field">
+            <span>Email</span>
+            <input name="email" type="email" autocomplete="email" maxlength="254" required>
+          </label>
+        </div>
+        <label class="field">
+          <span>Password</span>
+          <span class="password-wrap">
+            <input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+            <button class="pw-toggle" type="button" aria-label="Show password">show</button>
+          </span>
+          <span class="pw-meter" aria-hidden="true"><span></span></span>
+          <small class="pw-hint">At least 8 characters with a letter and a digit.</small>
+        </label>
+        <label class="field">
+          <span>Confirm password</span>
+          <input name="confirm" type="password" autocomplete="new-password" maxlength="72" required>
+        </label>
+        <button class="btn-primary auth-submit" type="submit">Create account</button>
+        <p class="auth-msg" role="alert" aria-live="polite"></p>
+        <p class="auth-switch">Already have an account? <a href="/login" id="switch-link">Sign in</a></p>
+      </form>
+    </section>
+  </div>
+</main>
+
+<footer id="site-footer"></footer>
+
+<script src="/common.js"></script>
+<script src="/login.js"></script>
+</body>
+</html>

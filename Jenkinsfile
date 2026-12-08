@@ -119,7 +119,7 @@ pipeline {
                                                   -Dsonar.projectName='DevOps Microservices Demo' \
                                                   -Dsonar.projectVersion=${IMAGE_TAG} \
                                                   -Dsonar.sources=services \
-                                                  -Dsonar.exclusions=**/node_modules/** \
+                                                  -Dsonar.exclusions=**/node_modules/**,**/package-lock.json \
                                                   -Dsonar.host.url=\$SONAR_HOST_URL \
                                                   -Dsonar.token=\$SONAR_TOKEN
                                             """
@@ -160,7 +160,8 @@ pipeline {
                 script {
                     timedStage('Build images') {
                         SERVICES.split(' ').each { svc ->
-                            sh "docker build -t ${REGISTRY}/${svc}:${IMAGE_TAG} -t ${REGISTRY}/${svc}:latest ./services/${svc}"
+                            // Context is ./services so images can include the shared helpers in services/shared.
+                            sh "docker build -f ./services/${svc}/Dockerfile -t ${REGISTRY}/${svc}:${IMAGE_TAG} -t ${REGISTRY}/${svc}:latest ./services"
                         }
                     }
                 }
@@ -193,21 +194,42 @@ pipeline {
             steps {
                 script {
                     timedStage('Deploy to server') {
+                        // Secrets come from Jenkins credentials (Secret text):
+                        //   postgres-password -- database password (letters/digits only, it goes into a URL)
+                        //   jwt-secret        -- signing key for session tokens (32+ random characters)
+                        // They are written to a 0600 .env file on the server and never put on a
+                        // command line. The sh block is single-quoted so Groovy does not interpolate
+                        // them into the script (which would also leak them into the build log).
                         sshagent(credentials: ['deploy-server-ssh-key']) {
-                            sh """
-                                ssh -o StrictHostKeyChecking=no ${DEPLOY_USER}@${DEPLOY_HOST} 'mkdir -p ${DEPLOY_PATH}'
-                                scp -o StrictHostKeyChecking=no docker-compose.prod.yml ${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_PATH}/docker-compose.yml
-                                ssh -o StrictHostKeyChecking=no ${DEPLOY_USER}@${DEPLOY_HOST} '\
-                                    cd ${DEPLOY_PATH} && \
-                                    export REGISTRY=${REGISTRY} && \
-                                    export IMAGE_TAG=${IMAGE_TAG} && \
-                                    export DOMAIN=${DOMAIN} && \
-                                    export LETSENCRYPT_EMAIL=${LETSENCRYPT_EMAIL} && \
-                                    docker compose pull && \
-                                    docker compose up -d --remove-orphans && \
-                                    docker image prune -f \
-                                '
-                            """
+                            withCredentials([
+                                string(credentialsId: 'postgres-password', variable: 'POSTGRES_PASSWORD'),
+                                string(credentialsId: 'jwt-secret', variable: 'JWT_SECRET'),
+                            ]) {
+                                sh '''
+                                    set -eu
+                                    SSH_OPTS="-o StrictHostKeyChecking=no"
+                                    TARGET="$DEPLOY_USER@$DEPLOY_HOST"
+                                    umask 077
+                                    {
+                                      echo "REGISTRY=$REGISTRY"
+                                      echo "IMAGE_TAG=$IMAGE_TAG"
+                                      echo "DOMAIN=$DOMAIN"
+                                      echo "LETSENCRYPT_EMAIL=$LETSENCRYPT_EMAIL"
+                                      echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD"
+                                      echo "JWT_SECRET=$JWT_SECRET"
+                                    } > deploy.env
+                                    trap 'rm -f deploy.env' EXIT
+
+                                    ssh $SSH_OPTS "$TARGET" "mkdir -p '$DEPLOY_PATH'"
+                                    scp $SSH_OPTS docker-compose.prod.yml "$TARGET:$DEPLOY_PATH/docker-compose.yml"
+                                    scp $SSH_OPTS deploy.env "$TARGET:$DEPLOY_PATH/.env"
+                                    ssh $SSH_OPTS "$TARGET" "cd '$DEPLOY_PATH' && chmod 600 .env && \
+                                        docker compose pull && \
+                                        docker compose up -d --remove-orphans && \
+                                        docker image prune -f && \
+                                        docker compose ps"
+                                '''
+                            }
                         }
                     }
                 }

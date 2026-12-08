@@ -1,28 +1,45 @@
-const express = require('express');
-const app = express();
-const PORT = process.env.PORT || 3001;
+// User profiles, stored in PostgreSQL schema user_svc.
+const { Pool } = require('pg');
+const { requiredEnv, wrap, toId, createApp, addHealthRoute, start } = require('./service-kit');
 
-app.use(express.json());
+const SERVICE = 'user-service';
+const pool = new Pool({ connectionString: requiredEnv('DATABASE_URL') });
+const app = createApp();
 
-const users = [
-  { id: 1, name: 'Alice' },
-  { id: 2, name: 'Bob' },
-];
-let nextId = 3;
+async function migrate() {
+  await pool.query(`
+    CREATE SCHEMA IF NOT EXISTS user_svc;
+    CREATE TABLE IF NOT EXISTS user_svc.users (
+      id         SERIAL PRIMARY KEY,
+      name       VARCHAR(100) NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    );`);
+  // Demo users on a brand-new database only.
+  await pool.query(`INSERT INTO user_svc.users (name)
+    SELECT n FROM (VALUES ('Alice'), ('Bob')) AS v(n)
+    WHERE NOT EXISTS (SELECT 1 FROM user_svc.users)`);
+}
 
-app.get('/health', (req, res) => res.json({ status: 'ok', service: 'user-service' }));
-app.get('/users', (req, res) => res.json(users));
-app.get('/users/:id', (req, res) => {
-  const user = users.find(u => u.id === Number(req.params.id));
-  if (!user) return res.status(404).json({ error: 'not found' });
-  res.json(user);
-});
-app.post('/users', (req, res) => {
-  const name = (req.body && req.body.name || '').trim();
-  if (!name) return res.status(400).json({ error: 'name is required' });
-  const user = { id: nextId++, name };
-  users.push(user);
-  res.status(201).json(user);
-});
+addHealthRoute(app, SERVICE, pool);
 
-app.listen(PORT, () => console.log(`user-service listening on ${PORT}`));
+app.get('/users', wrap(async (req, res) => {
+  const { rows } = await pool.query('SELECT id, name FROM user_svc.users ORDER BY id');
+  res.json(rows);
+}));
+
+app.get('/users/:id', wrap(async (req, res) => {
+  const id = toId(req.params.id);
+  if (!id) return res.status(404).json({ error: 'not found' });
+  const { rows } = await pool.query('SELECT id, name FROM user_svc.users WHERE id = $1', [id]);
+  if (!rows.length) return res.status(404).json({ error: 'not found' });
+  res.json(rows[0]);
+}));
+
+app.post('/users', wrap(async (req, res) => {
+  const name = String(req.body?.name || '').trim();
+  if (!name || name.length > 100) return res.status(400).json({ error: 'name is required (max 100 chars)' });
+  const { rows } = await pool.query('INSERT INTO user_svc.users (name) VALUES ($1) RETURNING id, name', [name]);
+  res.status(201).json(rows[0]);
+}));
+
+start(app, { service: SERVICE, port: process.env.PORT || 3001, pool, migrate });
