@@ -1,0 +1,1257 @@
+\documentclass[12pt,a4paper]{article}
+% GNDEC format: left 3.5cm, top 2.5cm, right 1.25cm, bottom 1.25cm
+\usepackage[left=3.5cm,top=2.5cm,right=1.25cm,bottom=1.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{setspace}
+\usepackage{graphicx}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{float}
+\PassOptionsToPackage{hyphens}{url}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds, shapes.geometric, calc}
+\usepackage{microtype}
+\usepackage{caption}
+\captionsetup{labelfont={it,bf}, textfont=it, font=it}
+\renewcommand{\figurename}{Fig.}
+\sloppy
+\emergencystretch=2.5em
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue,
+  pdftitle={Midterm Progress Report - Cloud-Native Microservices Platform},
+  pdfauthor={Gurpiyar Singh}}
+\titleformat{\section}{\bfseries\Large}{\thesection}{0.6em}{}
+\newcommand{\sectionbreak}{\clearpage}
+\titleformat{\subsection}{\bfseries\large}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\bfseries\normalsize}{\thesubsubsection}{0.6em}{}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small Midterm Progress Report}
+\fancyhead[R]{\small Gurpiyar Singh (URN 2302529)}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,frame=single,
+  backgroundcolor=\color{gray!8},columns=fullflexible,keepspaces=true,
+  showstringspaces=false,commentstyle=\color{gray},keywordstyle=\bfseries}
+\newcommand{\svc}[1]{\texttt{#1}}
+% ---- TikZ styles ----
+\tikzset{
+  box/.style={draw,rounded corners=2pt,fill=#1!15,minimum height=0.8cm,
+    align=center,font=\footnotesize,inner sep=3pt},
+  box/.default=blue,
+  arr/.style={-{Stealth[length=2.5mm]},thick},
+  darr/.style={-{Stealth[length=2.5mm]},thick,dashed},
+  store/.style={draw,fill=yellow!20,minimum height=0.7cm,align=center,font=\footnotesize,
+    inner sep=3pt},
+  proc/.style={draw,circle,fill=green!12,align=center,font=\scriptsize,inner sep=1pt,minimum size=1.7cm},
+  ext/.style={draw,fill=orange!15,minimum height=0.8cm,align=center,font=\footnotesize,inner sep=3pt},
+  actor/.style={draw,ellipse,fill=blue!8,align=center,font=\scriptsize,inner sep=2pt},
+  st/.style={draw,rounded corners=8pt,fill=blue!10,minimum height=0.8cm,align=center,font=\footnotesize,inner sep=4pt},
+}
+\begin{document}
+\pagenumbering{roman}
+% ======================================================================
+\begin{titlepage}
+\centering
+\vspace*{-0.8cm}
+{\large\bfseries A Midterm Progress Report\par}
+{\large on\par}
+\vspace{0.3cm}
+{\fontsize{24}{28}\selectfont\bfseries CLOUD-NATIVE MICROSERVICES\\PLATFORM WITH CI/CD AND\\OBSERVABILITY\par}
+\vspace{0.4cm}
+{\fontsize{12}{16}\selectfont\bfseries Submitted in partial fulfillment of the requirements for the award of the degree of\par}
+\vspace{0.3cm}
+{\fontsize{14}{18}\selectfont\bfseries BACHELOR OF TECHNOLOGY\par}
+{\fontsize{14}{18}\selectfont Computer Science and Engineering\par}
+\vspace{0.4cm}
+{\fontsize{14}{18}\selectfont\bfseries SUBMITTED BY\par}
+{\fontsize{14}{18}\selectfont Gurpiyar Singh\par}
+{\fontsize{14}{18}\selectfont 2302529 (URN)\par}
+\vspace{0.3cm}
+{\fontsize{12}{16}\selectfont Industrial Training (TR-104) at AppSmartz, Mohali\par}
+{\fontsize{12}{16}\selectfont DevOps Intern\par}
+\vspace{0.35cm}
+{\fontsize{14}{18}\selectfont\bfseries UNDER THE GUIDANCE OF\par}
+{\fontsize{14}{18}\selectfont Harshdeep Singla (Tech Lead)\par}
+\vspace{0.3cm}
+{\fontsize{12}{16}\selectfont (November -- 2026)\par}
+\vspace{0.3cm}
+\includegraphics[height=3.4cm]{../synopsis/gne_logo.png}\\[0.4cm]
+{\fontsize{12}{16}\selectfont Department of Computer Science and Engineering\par}
+{\fontsize{16}{20}\selectfont\bfseries GURU NANAK DEV ENGINEERING COLLEGE,\\LUDHIANA\par}
+\vfill
+\end{titlepage}
+
+\section*{Candidate and Training Details}
+\addcontentsline{toc}{section}{Candidate and Training Details}
+\renewcommand{\arraystretch}{2.0}
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\textbf{Name of Student} & Gurpiyar Singh\\
+\textbf{PTU (University) Roll No. / URN} & 2302529\\
+\textbf{Class Roll No.} & 2315072\\
+\textbf{Branch} & Computer Science and Engineering\\
+\textbf{Batch} & 2023--2027\\
+\textbf{Project Title} & Cloud-Native Microservices Platform with CI/CD and Observability\\
+\textbf{Training Organization} & AppSmartz, 2nd Floor, Quark City, Sector 75, Mohali, Punjab 160059\\
+\textbf{Designation} & DevOps Intern\\
+\textbf{Duration of Training} & 29-06-2026 to 31-12-2026\\
+\textbf{Organization Mentor} & Mr. Harshdeep Singla, Tech Lead\\
+\textbf{College Guide} & Prof. Shailja\\
+\textbf{E-mail} & gurpiyar656@gmail.com\\
+\textbf{Live Deployment} & \url{https://learning.run.place}\\
+\end{tabularx}
+\renewcommand{\arraystretch}{1}
+
+\newpage
+\section*{Acknowledgement}
+\addcontentsline{toc}{section}{Acknowledgement}
+\onehalfspacing
+I would like to express my sincere gratitude to everyone who helped me complete this midterm stage of my industrial training project, ``Cloud-Native Microservices Platform with CI/CD and Observability''.
+
+First, I thank my mentor at AppSmartz, Mr.\ Harshdeep Singla (Tech Lead), for his constant guidance, patience and encouragement. He gave me real tasks, reviewed my work regularly, and showed me how a professional DevOps team works: containerization with Docker, automated pipelines with Jenkins, reverse proxies and TLS, infrastructure as code, and monitoring with Prometheus, Loki and Grafana. His practical advice on debugging failed builds and deployments taught me more than any textbook could.
+
+I am equally grateful to my college guide, Prof.\ Shailja, of the Department of Computer Science and Engineering, Guru Nanak Dev Engineering College, Ludhiana, for her valuable suggestions, timely feedback on the synopsis and this report, and her support throughout the training period. I also thank the Head of the Department and the faculty of the department for providing the opportunity and the academic environment to undertake industrial training.
+
+I thank AppSmartz, Mohali, for accepting me as a DevOps intern and giving me access to a professional working environment and cloud resources. I also thank my colleagues and fellow interns for their help, discussions and willingness to share what they knew.
+
+I am thankful to the open-source communities behind Docker, Jenkins, SonarQube, Nginx, Node.js, Terraform, Ansible, Prometheus, Loki and Grafana, whose documentation and tools made this work possible. Finally, I thank my family and friends for their continuous motivation and support.
+
+\vspace{1cm}
+\hfill Gurpiyar Singh\\
+\hfill URN 2302529
+
+\newpage
+\section*{Abstract}
+\addcontentsline{toc}{section}{Abstract}
+Modern software is rarely a single program. It is a set of small services that must be built, tested, shipped and watched continuously. This report describes the progress made, up to the midterm stage, on a cloud-native microservices platform developed during my industrial training as a DevOps intern at AppSmartz, Mohali. The platform consists of twelve single-purpose Node.js/Express backend services, an API gateway and an Nginx-served dashboard, giving fourteen containers in total. A Jenkins pipeline checks out the code, runs a SonarQube quality gate, builds and pushes Docker images, and deploys the stack over SSH to a server that serves \url{https://learning.run.place} over HTTPS with a Let's Encrypt certificate. Terraform provisions a demonstration EC2 instance, Ansible configures servers, and Prometheus, Loki, Promtail and Grafana provide metrics and logs. The report covers requirements, analysis, detailed design with diagrams, the testing approach, measured results from a local run, and screenshots of the working system.
+
+At the midterm stage all fourteen containers run healthy on the live server. The pipeline takes a commit to the public site in about two and a half minutes without manual steps. In a local load test the full request path handled about 1,800 requests per second with a 95th percentile latency of 20 ms, while the whole application used about 220 MiB of memory. Stopping one service affected only its own route, which confirms the fault isolation expected from a microservice design. The work planned for the second half of the training includes automated tests, a blocking quality gate, JWT authentication, persistent storage and alerting.
+
+\textbf{Keywords:} microservices, Docker, Docker Compose, Jenkins, CI/CD, SonarQube, Nginx, Let's Encrypt, Terraform, Ansible, Prometheus, Loki, Grafana, observability.
+\newpage
+{\setlength{\parskip}{3pt}\tableofcontents}
+\newpage
+\listoffigures
+\vspace{1cm}
+\listoftables
+\newpage
+\pagenumbering{arabic}
+\onehalfspacing
+
+% ======================================================================
+\section{Introduction}
+\subsection{Background and Motivation}
+My industrial training at AppSmartz is with the backend and DevOps team. There I see how software moves from a developer's laptop to a reliable production system: the application is split into loosely coupled services, every change is built and checked automatically, public traffic enters through a reverse proxy, and the health of the running system is measured continuously.
+
+College coursework teaches data structures, databases and single-application development well. It rarely answers the next question: once an application is written, how does an organisation run many pieces of it reliably, ship changes safely, and notice when something breaks? This project closes that gap. It reproduces the delivery lifecycle at a scale that fits a training period, and every part of it (containers, pipeline, TLS, monitoring) is implemented and running, not only described.
+
+\subsection{Problem Statement}
+A monolithic application is released as one unit. A small change forces a full rebuild and redeploy, one faulty module can bring everything down, and teams cannot scale or release parts independently. Manual deployment adds further risk: steps are forgotten, environments drift apart, and nobody can say which version is running. The problem addressed here is to build a platform in which:
+\begin{itemize}[itemsep=1pt]
+  \item functionality is split into independent services behind a single entry point;
+  \item every commit triggers an automated, repeatable build, quality check and deployment;
+  \item the platform is reachable on a real domain over HTTPS;
+  \item the state of every service can be observed from metrics and logs.
+\end{itemize}
+
+\subsection{Objectives}
+The objectives are the same as in the approved synopsis, grouped into four main goals.
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Build the application as microservices.} Develop twelve small Node.js/Express services, each in its own Docker container with a \texttt{/health} endpoint, behind one API gateway that publishes Swagger documentation and a live dashboard.
+  \item \textbf{Automate delivery with CI/CD.} Create a Jenkins pipeline that checks out the code, runs a SonarQube quality gate, builds and pushes Docker images, and deploys them to a server over SSH with Docker Compose.
+  \item \textbf{Host it securely on a public domain.} Serve the platform at \url{https://learning.run.place} through an Nginx reverse proxy with automatic Let's Encrypt HTTPS certificates.
+  \item \textbf{Make the system observable and repeatable.} Collect metrics and logs with Prometheus, Loki and Grafana, and automate servers with Terraform and Ansible.
+\end{enumerate}
+
+\subsection{Scope of the Project}
+The application itself is deliberately simple. Each service keeps its data in memory and there is no database, so state resets when a container restarts. The subject of the project is the delivery and operations pipeline around the application. The following are in scope: the services and gateway, the frontend dashboard, the CI/CD pipeline, deployment configuration, infrastructure as code, monitoring configuration and documentation. Real authentication, persistent storage and payment processing are out of scope and are listed under future work.
+
+\subsection{System Overview}
+The platform has twelve backend services: \svc{user}, \svc{product}, \svc{order}, \svc{cart}, \svc{inventory}, \svc{payment}, \svc{notification}, \svc{review}, \svc{auth}, \svc{shipping}, \svc{search} and \svc{analytics}. None is reachable from outside. Requests reach the \textbf{frontend} container (Nginx), which serves the dashboard and forwards \texttt{/api/*} to the \textbf{API gateway}. The gateway proxies each route to the matching service over a private Docker network. The same images are built by Jenkins, pushed to Docker Hub, and pulled on the deployment server, where \texttt{nginx-proxy} and \texttt{acme-companion} terminate TLS.
+
+\subsection{Organisation of the Report}
+Section~2 lists system requirements. Section~3 analyses the problem and the modules. Section~4 gives the detailed design with diagrams. Section~5 describes the testing approach and test cases. Section~6 reports progress and measured performance. Section~7 shows the output screens. Section~8 lists references.
+
+\subsection{Glossary}
+\begin{description}[leftmargin=3.2cm,style=nextline,itemsep=2pt]
+  \item[Microservice] A small, independently deployable service that owns one business capability.
+  \item[API gateway] A single entry point that routes client requests to the right service.
+  \item[Reverse proxy] A server that accepts public traffic and forwards it to internal servers, also handling TLS.
+  \item[CI/CD] Continuous Integration and Continuous Delivery: automating build, test and release.
+  \item[Quality gate] A pass/fail check on code quality that can stop a pipeline.
+  \item[Infrastructure as Code] Describing servers and networks in files that a tool applies repeatably.
+  \item[Observability] The ability to understand a running system from its metrics and logs.
+  \item[Container] An isolated process that runs from an image and carries its own dependencies.
+  \item[Docker image] A read-only, versioned package of an application and its runtime, built from a Dockerfile.
+  \item[Health check] A periodic request (here \texttt{GET /health}) that tells Docker and the dashboard whether a service is serving.
+  \item[TLS / HTTPS] Encryption of traffic between the browser and the server using a certificate, here issued by Let's Encrypt.
+  \item[Webhook] An HTTP callback that GitHub sends to Jenkins on every push so a build starts automatically.
+  \item[Elastic IP] A fixed public IPv4 address in AWS that stays the same when an instance is stopped and started.
+  \item[OpenAPI] A standard format for describing REST APIs, rendered here as interactive Swagger UI.
+\end{description}
+
+% ======================================================================
+\clearpage
+\section{System Requirements}
+\subsection{Software Requirements}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.6cm}p{2.6cm}X@{}}
+\toprule
+\textbf{Software} & \textbf{Version/Image} & \textbf{Purpose}\\
+\midrule
+Ubuntu Linux & 24.04/26.04 & Development machine and servers\\
+Node.js & 20 (\texttt{node:20-alpine}) & Runtime for services and gateway\\
+Express.js & 4.19 & HTTP framework for each service\\
+http-proxy-middleware & 3.x & Proxying in the gateway\\
+swagger-ui-express & 5.x & Interactive API documentation\\
+Docker Engine & 24+ & Containerization\\
+Docker Compose & v2 & Multi-container orchestration\\
+Jenkins & LTS & CI/CD server\\
+SonarQube & Community & Static analysis and quality gate\\
+Nginx & alpine & Frontend server and reverse proxy\\
+nginx-proxy, acme-companion & latest & Automatic virtual hosts and Let's Encrypt\\
+Terraform & 1.x & Provisioning of a demo AWS EC2 instance\\
+Ansible & 2.x & Server configuration\\
+Prometheus & latest & Metrics collection\\
+Loki and Promtail & latest & Log storage and shipping\\
+Grafana & latest & Dashboards\\
+Git and GitHub & 2.x & Version control, webhooks, pull requests\\
+VS Code / Kiro IDE & latest & Development environment\\
+Web browser & Chrome/Firefox & Dashboard and Swagger UI\\
+\bottomrule
+\end{tabularx}
+\caption{Software requirements}
+\end{table}
+
+\subsection{Hardware Requirements}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.6cm}p{4cm}X@{}}
+\toprule
+\textbf{Machine} & \textbf{Minimum} & \textbf{Role}\\
+\midrule
+Developer laptop & 4 cores, 8 GB RAM, 20 GB disk & Local builds with Docker Compose, screenshots, report writing\\
+Server A (Jenkins) & AWS EC2 \texttt{c7i-flex.large} (2 vCPU, 4 GiB RAM), \texttt{ap-southeast-2b} & Runs Jenkins, SonarQube and Docker builds\\
+Server B (deploy) & AWS EC2 \texttt{c7i-flex.large} (2 vCPU, 4 GiB RAM), \texttt{ap-southeast-2b}, Elastic IP 15.134.243.64 & Runs the 14 application containers, nginx-proxy, Prometheus and Loki\\
+Network & Public IPv4, ports 80, 443, 22 & Domain \texttt{learning.run.place}, SSH deployment\\
+\bottomrule
+\end{tabularx}
+\caption{Hardware requirements}
+\end{table}
+
+\subsection{Functional Requirements}
+\begin{enumerate}[itemsep=2pt,label=FR\arabic*.]
+  \item The system shall expose user, product, order, cart, inventory, payment, notification, review, authentication, shipping, search and analytics operations over REST.
+  \item Every service shall expose \texttt{GET /health} returning its status.
+  \item The gateway shall route \texttt{/api/<resource>} to the correct service and expose \texttt{/health}, \texttt{/version} and \texttt{/api-docs}.
+  \item The dashboard shall show live health of every service and let the user send test requests.
+  \item The pipeline shall build, analyse, publish and deploy every service on each run.
+  \item The platform shall be served over HTTPS on the configured domain.
+\end{enumerate}
+\subsection{Non-Functional Requirements}
+\begin{enumerate}[itemsep=2pt,label=NFR\arabic*.]
+  \item \textbf{Isolation:} no backend service is published on the host; only the frontend is public.
+  \item \textbf{Portability:} the stack starts with one command on any machine with Docker.
+  \item \textbf{Reproducibility:} images are tagged with the Jenkins build number.
+  \item \textbf{Performance:} a gateway request should complete in well under 100 ms on an idle host.
+  \item \textbf{Maintainability:} each service is a single small file with its own \texttt{package.json}.
+  \item \textbf{Security:} secrets are kept in Jenkins credentials, not in source (see \texttt{SECURITY.md}).
+\end{enumerate}
+
+\subsection{Network and Port Requirements}
+Only the ports listed below are used. Ports marked \emph{internal} are reachable only on the private Docker network \texttt{app-net} and are never published on the host.
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{2.6cm}p{3.4cm}X@{}}
+\toprule
+\textbf{Port} & \textbf{Exposure} & \textbf{Used by}\\
+\midrule
+80, 443 & Public (deploy server) & nginx-proxy: HTTP redirect and HTTPS for \texttt{learning.run.place}\\
+22 & Restricted & SSH deployment from Jenkins and administration\\
+8080 & Internal & API gateway inside \texttt{app-net}\\
+3001--3012 & Internal & The twelve backend services\\
+9090, 3100 & Restricted to developer IP & Prometheus and Loki, read by the local Grafana\\
+Jenkins, SonarQube & Server A only & CI/CD web interfaces behind their own reverse proxy\\
+\bottomrule
+\end{tabularx}
+\caption{Network ports and their exposure}
+\end{table}
+
+\subsection{External Services and Accounts}
+\begin{itemize}[itemsep=2pt]
+  \item \textbf{GitHub:} source repository, pull requests and the webhook that starts Jenkins.
+  \item \textbf{Docker Hub:} registry for the fourteen images, tagged with the Jenkins build number.
+  \item \textbf{AWS EC2 (Sydney region):} the Jenkins server, the deploy server and the Terraform demo instance.
+  \item \textbf{Domain \texttt{learning.run.place}:} DNS A record pointing to the Elastic IP of the deploy server.
+  \item \textbf{Let's Encrypt:} free TLS certificates obtained and renewed by acme-companion.
+  \item \textbf{Google Chat webhook:} build notifications with per-stage timings.
+\end{itemize}
+
+% ======================================================================
+\clearpage
+\section{Software Requirement Analysis}
+\subsection{Problem Definition}
+The task is to design a system in which many small services cooperate behind one interface, and in which the path from a source change to a running, monitored deployment is fully automated. The analysis below breaks the problem into modules and states what each one does.
+
+\subsection{Module Description}
+\subsubsection{Backend Microservices}
+Each service is an Express application listening on its own port (3001 to 3012). It owns a small in-memory data set and exposes REST routes plus \texttt{/health}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.3cm}p{1cm}p{2.7cm}X@{}}
+\toprule
+\textbf{Service} & \textbf{Port} & \textbf{Public path} & \textbf{Routes}\\
+\midrule
+user-service & 3001 & /api/users & GET /users, GET /users/:id, POST /users\\
+product-service & 3002 & /api/products & GET /products, GET /products/:id\\
+order-service & 3003 & /api/orders & GET /orders, GET /orders/:id, POST /orders\\
+cart-service & 3004 & /api/cart & GET /cart, GET /cart/:id, POST /cart\\
+inventory-service & 3005 & /api/inventory & GET /inventory, GET /inventory/:id\\
+payment-service & 3006 & /api/payments & GET /payments, GET /payments/:id, POST /payments\\
+notification-service & 3007 & /api/notifications & GET and POST /notifications\\
+review-service & 3008 & /api/reviews & GET and POST /reviews\\
+auth-service & 3009 & /api/auth & POST /login\\
+shipping-service & 3010 & /api/shipments & GET /shipments, GET /shipments/:id\\
+search-service & 3011 & /api/search & GET /search?q=\\
+analytics-service & 3012 & /api/stats & GET /stats\\
+\bottomrule
+\end{tabularx}
+\caption{Backend services, ports and routes}
+\label{tab:services}
+\end{table}
+
+\subsubsection{API Gateway}
+The gateway (port 8080) reads one environment variable per service, for example \texttt{USER\_SERVICE\_URL}, and builds a proxy for each route. It also serves \texttt{/health}, \texttt{/version} (build number, domain, service count), \texttt{/api/health/<service>} and the Swagger UI at \texttt{/api-docs}, generated from an OpenAPI 3 document in \texttt{openapi.js}.
+
+\subsubsection{Frontend Dashboard}
+A static HTML, CSS and JavaScript application served by \texttt{nginx:alpine}. It shows the architecture diagram, a live health grid, an API console that animates a request through browser, frontend, gateway and service, data tables for users, products, orders and inventory, platform analytics, a documentation page at \texttt{/docs}, and a dark/light theme toggle. The footer carries the author, URN and internship credit.
+
+\subsubsection{CI/CD Pipeline}
+A declarative Jenkins pipeline with stages Checkout, SonarQube Analysis, Quality Gate, Build images, Push images, Deploy to server, and Manage demo EC2 instance (Terraform), followed by a Google Chat notification with per-stage timings. An alternative \texttt{Jenkinsfile.ansible} drives the same flow with Ansible.
+
+\subsubsection{Deployment and Hosting}
+\texttt{docker-compose.prod.yml} pulls images by tag from the registry and adds \texttt{nginx-proxy} and \texttt{acme-companion}, which discover the frontend container by its \texttt{VIRTUAL\_HOST} and obtain a Let's Encrypt certificate automatically.
+
+\subsubsection{Infrastructure as Code}
+Terraform (\texttt{terraform/}) creates and destroys a demonstration EC2 instance and key pair, selected by the Jenkins parameter \texttt{INFRA\_ACTION} (BUILD or DESTROY). Ansible playbooks install Docker, set up Jenkins and the deploy user, and deploy the application.
+
+\subsubsection{Observability Stack}
+Prometheus scrapes metrics from itself, node-exporter and cAdvisor every 15 seconds. Promtail ships container logs to Loki. Grafana runs on a local machine as a viewer, with provisioned data sources and dashboards, to keep the deployment server light.
+
+\subsection{Feasibility}
+\textbf{Technical:} every tool is open source and widely documented, and the whole system already runs in Docker Compose. \textbf{Economic:} there are no licence costs. The only recurring cost is a small cloud server and a domain. \textbf{Operational:} the stack is defined in a few Compose files and one Jenkinsfile, so it can be rebuilt or moved with a handful of commands.
+
+\subsection{Use of Existing Practices}
+The design follows well-known patterns: the API gateway pattern, one container per process, immutable images tagged per build, infrastructure as code, and the three pillars of observability (metrics, logs and, in future work, traces).
+
+\subsection{Risk Analysis}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{4.2cm}p{1.6cm}X@{}}
+\toprule
+\textbf{Risk} & \textbf{Impact} & \textbf{Mitigation}\\
+\midrule
+One service crashes & Low & Gateway isolates the failure; Docker restarts the container\\
+Faulty commit reaches production & Medium & SonarQube analysis, images tagged per build so an older tag can be redeployed\\
+Certificate expiry & High & acme-companion renews Let's Encrypt certificates automatically\\
+Secrets leaked in the repository & High & Credentials kept in Jenkins, \texttt{.env} files ignored by Git\\
+Server IP changes after restart & Medium & Elastic IP keeps the address of the deploy server fixed\\
+Cloud cost grows & Low & Terraform \texttt{DESTROY} removes the demo instance when not needed\\
+Server runs out of memory & Medium & Application measured at about 220 MiB; Grafana runs off-server\\
+\bottomrule
+\end{tabularx}
+\caption{Project risks and mitigations}
+\end{table}
+
+
+% ======================================================================
+\clearpage
+\section{Software Design}
+This section is the core of the report. It presents the solution to each objective with block diagrams, flow charts, data flow diagrams, UML diagrams, a deployment diagram and a data model.
+
+\subsection{Design Principles}
+\begin{itemize}[itemsep=2pt]
+  \item \textbf{Single responsibility:} one service, one business capability, one container.
+  \item \textbf{Single entry point:} clients never talk to a backend directly. The gateway is the only route in.
+  \item \textbf{Immutable artefacts:} an image is built once, tagged with the build number, and the same image is deployed.
+  \item \textbf{Everything as code:} pipeline, infrastructure, server setup and monitoring are files in Git.
+  \item \textbf{Observable by default:} every service has a health endpoint and a container health check.
+\end{itemize}
+
+\subsection{System Architecture (Block Diagram)}
+Fig.~\ref{fig:arch} shows the complete system: the CI/CD path at the top, the request path in the middle, the service mesh, and the observability path at the bottom.
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{../synopsis/architecture.png}
+\caption{Overall architecture: CI/CD with SonarQube gate, request path, microservice mesh and observability.}
+\label{fig:arch}
+\end{figure}
+
+\subsubsection{Layered view}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.55cm, every node/.style={font=\small}]
+\node[box=blue, minimum width=10.5cm] (l1) {\textbf{Presentation layer}: Nginx static dashboard, documentation page, Swagger UI};
+\node[box=green, minimum width=10.5cm, below=of l1] (l2) {\textbf{Gateway layer}: Express + http-proxy-middleware, routing, version and health};
+\node[box=orange, minimum width=10.5cm, below=of l2] (l3) {\textbf{Service layer}: 12 Express microservices (ports 3001--3012)};
+\node[box=yellow, minimum width=10.5cm, below=of l3] (l4) {\textbf{Data layer}: in-memory arrays inside each service (no database)};
+\node[box=gray, minimum width=10.5cm, below=of l4] (l5) {\textbf{Platform layer}: Docker, Compose network \texttt{app-net}, nginx-proxy, TLS};
+\node[box=red, minimum width=10.5cm, below=of l5] (l6) {\textbf{Operations layer}: Jenkins, SonarQube, Terraform, Ansible, Prometheus, Loki, Grafana};
+\foreach \a/\b in {l1/l2,l2/l3,l3/l4,l4/l5,l5/l6} \draw[arr] (\a) -- (\b);
+\end{tikzpicture}
+\caption{Layered view of the platform}
+\end{figure}
+
+\subsection{Flow Chart: Handling an API Request}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.7cm]
+\node[st] (s) {Start: browser sends \texttt{GET /api/users}};
+\node[box=blue, below=of s] (a) {Nginx (frontend) matches \texttt{location /api/}};
+\node[box=blue, below=of a] (b) {Forward to \texttt{api-gateway:8080/api/}};
+\node[box=green, below=of b] (c) {Gateway matches \texttt{pathFilter} \texttt{/api/users}};
+\node[box=green, below=of c] (d) {Rewrite path to \texttt{/users}, proxy to \texttt{user-service:3001}};
+\node[draw,diamond,align=center,aspect=2.4,fill=yellow!20,below=of d,font=\footnotesize,inner sep=1pt] (e) {Service\\reachable?};
+\node[box=orange, below left=0.8cm and 0.4cm of e] (f) {Service handles\\route, returns JSON};
+\node[box=red, below right=0.8cm and 0.4cm of e] (g) {Proxy returns\\error to client};
+\node[st, below=2.2cm of e] (h) {Response shown in the dashboard};
+\foreach \a/\b in {s/a,a/b,b/c,c/d,d/e} \draw[arr] (\a) -- (\b);
+\draw[arr] (e) -| node[above,pos=0.2,font=\scriptsize]{yes} (f);
+\draw[arr] (e) -| node[above,pos=0.2,font=\scriptsize]{no} (g);
+\draw[arr] (f) |- (h);
+\draw[arr] (g) |- (h);
+\end{tikzpicture}
+\caption{Flow chart of a request through the platform}
+\end{figure}
+
+\subsection{Data Flow Diagrams}
+\subsubsection{Level 0 (context diagram)}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=3cm]
+\node[ext] (user) {End user /\\browser};
+\node[proc, right=3.2cm of user] (sys) {Microservices\\Platform};
+\node[ext, right=3.2cm of sys] (dev) {Developer};
+\node[ext, below=2.2cm of sys] (ops) {Operator\\(Grafana)};
+\draw[arr] (user) -- node[above,font=\scriptsize]{HTTP requests} (sys);
+\draw[arr] ([yshift=-4mm]sys.west) -- node[below,font=\scriptsize]{JSON, UI} ([yshift=-4mm]user.east);
+\draw[arr] (dev) -- node[above,font=\scriptsize]{git push} (sys);
+\draw[arr] ([yshift=-4mm]sys.east) -- node[below,font=\scriptsize]{build status} ([yshift=-4mm]dev.west);
+\draw[arr] (sys) -- node[right,font=\scriptsize]{metrics, logs} (ops);
+\end{tikzpicture}
+\caption{DFD level 0}
+\end{figure}
+
+\subsubsection{Level 1}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=1.6cm]
+\node[ext] (user) {User};
+\node[proc, right=1.8cm of user] (p1) {1.0\\Serve UI};
+\node[proc, right=1.6cm of p1] (p2) {2.0\\Route\\request};
+\node[proc, right=1.6cm of p2] (p3) {3.0\\Execute\\business\\logic};
+\node[store, below=1.6cm of p3] (d1) {D1: in-memory data per service};
+\node[proc, below=2cm of p2] (p4) {4.0\\Collect\\metrics\\and logs};
+\node[store, left=1.2cm of p4] (d2) {D2: Prometheus / Loki};
+\node[ext, left=1.2cm of d2] (op) {Operator};
+\draw[arr] (user) -- (p1);
+\draw[arr] (p1) -- (p2);
+\draw[arr] (p2) -- (p3);
+\draw[arr] (p3) -- (d1);
+\draw[arr] (p3.south west) -- (p4.north east);
+\draw[arr] (p2) -- (p4);
+\draw[arr] (p4) -- (d2);
+\draw[arr] (d2) -- (op);
+\end{tikzpicture}
+\caption{DFD level 1}
+\end{figure}
+
+\subsubsection{Level 1 for the delivery pipeline}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=1.4cm]
+\node[ext] (dev) {Developer};
+\node[proc, right=1.5cm of dev] (q1) {1.0\\Fetch\\source};
+\node[proc, right=1.3cm of q1] (q2) {2.0\\Analyse\\code};
+\node[proc, right=1.3cm of q2] (q3) {3.0\\Build\\images};
+\node[store, below=1.6cm of q1] (gh) {GitHub repo};
+\node[store, below=1.6cm of q2] (sq) {SonarQube};
+\node[store, below=1.6cm of q3] (dh) {Docker Hub};
+\node[proc, below=3.4cm of q3] (q4) {4.0\\Deploy over\\SSH};
+\node[ext, left=1.5cm of q4] (srv) {Deploy\\server};
+\draw[arr] (dev) -- (q1);
+\draw[arr] (q1) -- (q2); \draw[arr] (q2) -- (q3);
+\draw[arr] (gh) -- (q1);
+\draw[arr] (q2) -- (sq);
+\draw[arr] (q3) -- (dh);
+\draw[arr] (dh) -- (q4);
+\draw[arr] (q4) -- (srv);
+\end{tikzpicture}
+\caption{DFD of the CI/CD pipeline}
+\end{figure}
+
+\subsection{Use Case Diagram}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.5cm]
+\draw[rounded corners] (3,-5.2) rectangle (10.3,1.2);
+\node[font=\footnotesize\bfseries] at (6.65,0.9) {Microservices Platform};
+\node[actor] (u1) at (6.6,0) {View service health};
+\node[actor] (u2) at (6.6,-1.1) {Send API request};
+\node[actor] (u3) at (6.6,-2.2) {Browse data tables};
+\node[actor] (u4) at (6.6,-3.3) {Read API docs};
+\node[actor] (d1) at (6.6,-4.4) {Trigger pipeline};
+\node[font=\small] (usr) at (0.4,-1.2) {\textbf{User}};
+\draw (0.4,-0.1) circle (0.2); \draw (0.4,-0.3)--(0.4,-0.8); \draw (0.1,-0.5)--(0.7,-0.5); \draw (0.4,-0.8)--(0.15,-1.1); \draw (0.4,-0.8)--(0.65,-1.1);
+\node[font=\small] (dev) at (12.2,-2.3) {\textbf{Developer}};
+\draw (12.2,-1.0) circle (0.2); \draw (12.2,-1.2)--(12.2,-1.7); \draw (11.9,-1.4)--(12.5,-1.4); \draw (12.2,-1.7)--(11.95,-2.0); \draw (12.2,-1.7)--(12.45,-2.0);
+\foreach \i in {u1,u2,u3,u4} \draw (0.7,-0.5) -- (\i.west);
+\draw (11.9,-1.5) -- (d1.east);
+\end{tikzpicture}
+\caption{Use case diagram (User and Developer actors)}
+\end{figure}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.2cm}p{2.6cm}X@{}}
+\toprule
+\textbf{Use case} & \textbf{Actor} & \textbf{Description}\\
+\midrule
+View service health & User & The dashboard polls each service's health endpoint every 8 seconds and shows its state and latency.\\
+Send API request & User & Buttons in the console send a real request through the full path and show the response.\\
+Browse data tables & User & Users, products, orders and inventory are loaded and rendered.\\
+Read API docs & User & Swagger UI at \texttt{/api-docs} and the \texttt{/docs} page describe the system.\\
+Trigger pipeline & Developer & A push to GitHub starts Jenkins through a webhook.\\
+\bottomrule
+\end{tabularx}
+\caption{Use case descriptions}
+\end{table}
+
+\subsection{Sequence Diagram}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=2.6cm,y=-0.8cm,font=\footnotesize]
+\foreach \x/\n in {0/Browser,1/Frontend\\(Nginx),2/API\\Gateway,3/Product\\Service}{
+  \node[draw,fill=blue!10,align=center] (n\x) at (\x,0) {\n};
+  \draw[dashed] (\x,0.6) -- (\x,8.2);
+}
+\draw[arr] (0,1.2) -- node[above]{GET /api/products} (1,1.2);
+\draw[arr] (1,2.2) -- node[above]{proxy\_pass /api/} (2,2.2);
+\draw[arr] (2,3.2) -- node[above,align=center]{rewrite to\\GET /products} (3,3.2);
+\draw[arr] (3,4.4) -- node[above]{200 JSON array} (2,4.4);
+\draw[arr] (2,5.4) -- node[above]{200 JSON} (1,5.4);
+\draw[arr] (1,6.4) -- node[above]{200 JSON} (0,6.4);
+\node[draw,fill=yellow!20] at (0,7.6) {Render table};
+\end{tikzpicture}
+\caption{Sequence diagram for \texttt{GET /api/products}}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=2.3cm,y=-0.75cm,font=\footnotesize]
+\foreach \x/\n in {0/Developer,1/GitHub,2/Jenkins,3/SonarQube,4/Docker Hub,5/Deploy\\Server}{
+  \node[draw,fill=blue!10,align=center] at (\x,0) {\n};
+  \draw[dashed] (\x,0.6) -- (\x,10.2);
+}
+\draw[arr] (0,1.2) -- node[above]{git push} (1,1.2);
+\draw[arr] (1,2.1) -- node[above]{webhook} (2,2.1);
+\draw[arr] (2,3.0) -- node[above]{analyse} (3,3.0);
+\draw[arr] (3,3.8) -- node[above]{gate result} (2,3.8);
+\draw[arr] (2,4.8) -- node[above]{docker push x14} (4,4.8);
+\draw[arr] (2,5.8) -- node[above,pos=0.75]{scp compose + .env} (5,5.8);
+\draw[arr] (2,6.8) -- node[above,pos=0.75]{ssh: compose pull, up -d} (5,6.8);
+\draw[arr] (4,7.6) -- node[above,pos=0.3]{pull images} (5,7.6);
+\draw[arr] (2,8.6) -- node[above]{notify chat} (0,8.6);
+\end{tikzpicture}
+\caption{Sequence diagram of a pipeline run}
+\end{figure}
+
+\subsection{Activity Diagram: CI/CD Pipeline}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.55cm]
+\node[circle,fill=black,inner sep=3pt] (s) {};
+\node[st, below=of s] (a1) {Checkout source};
+\node[st, below=of a1] (a2) {SonarQube analysis};
+\node[draw,diamond,align=center,aspect=2.8,fill=yellow!20,below=of a2,font=\footnotesize,inner sep=0pt] (g) {Quality gate passed?};
+\node[st, below=0.8cm of g] (a3) {Build 14 images, tag with build number};
+\node[st, below=of a3] (a4) {Push images to Docker Hub};
+\node[st, below=of a4] (a5) {Copy compose file and .env, SSH deploy};
+\node[st, below=of a5] (a6) {Terraform: build or destroy demo EC2};
+\node[st, below=of a6] (a7) {Send Google Chat summary};
+\node[circle,draw,inner sep=2pt, below=of a7] (e) {\textbullet};
+\node[st, right=2.2cm of g, fill=red!15] (f) {Report only\\(gate is non-blocking)};
+\foreach \a/\b in {s/a1,a1/a2,a2/g,a3/a4,a4/a5,a5/a6,a6/a7,a7/e} \draw[arr] (\a) -- (\b);
+\draw[arr] (g) -- node[right,font=\scriptsize]{yes} (a3);
+\draw[arr] (g) -- node[above,font=\scriptsize]{no} (f);
+\draw[arr] (f) |- (a3);
+\end{tikzpicture}
+\caption{Activity diagram of the Jenkins pipeline}
+\end{figure}
+The latest commits made the SonarQube analysis and the quality gate non-blocking, so a failing gate is reported but does not stop delivery. This was a deliberate choice during the training because the shared SonarQube server returned authentication errors; it is listed under future work to make the gate blocking again.
+
+\subsection{State Diagram: Service Container}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=2.4cm]
+\node[st] (c) {Created};
+\node[st, right=of c] (s) {Starting};
+\node[st, right=of s] (h) {Healthy};
+\node[st, below=of s, fill=red!15] (u) {Unhealthy};
+\node[st, below=of h, fill=gray!25] (x) {Stopped};
+\draw[arr] (c) -- node[above,font=\scriptsize]{compose up} (s);
+\draw[arr] (s) -- node[above,font=\scriptsize]{health OK} (h);
+\draw[arr] (h) to[bend left=15] node[right,font=\scriptsize]{3 failed checks} (u);
+\draw[arr] (u) to[bend left=15] node[left,font=\scriptsize,pos=0.4]{check passes} (h);
+\draw[arr] (h) -- node[right,font=\scriptsize]{stop} (x);
+\draw[arr] (u) -- node[above,font=\scriptsize]{stop} (x);
+\draw[arr] (x) to[bend left=25] node[below,font=\scriptsize]{compose up} (c);
+\end{tikzpicture}
+\caption{State diagram of a container driven by its Docker health check}
+\end{figure}
+The \texttt{HEALTHCHECK} in each Dockerfile polls \texttt{/health} every 15 seconds with a 3-second timeout and 3 retries, so a container moves to \emph{unhealthy} after three consecutive failures.
+
+\subsection{Communication Diagram}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=2.4cm]
+\node[box=blue] (b) {Browser};
+\node[box=blue, right=of b] (f) {Frontend};
+\node[box=green, right=of f] (g) {Gateway};
+\node[box=orange, below=of g] (s) {Order\\Service};
+\node[box=orange, below=of f] (p) {Product\\Service};
+\draw[arr] (b) -- node[above,font=\scriptsize]{1: POST /api/orders} (f);
+\draw[arr] (f) -- node[above,font=\scriptsize]{2: proxy} (g);
+\draw[arr] (g) -- node[right,font=\scriptsize]{3: POST /orders} (s);
+\draw[darr] (s) -- node[above,font=\scriptsize]{4: (future) check} (p);
+\end{tikzpicture}
+\caption{Communication diagram for creating an order. The dashed link is planned future work.}
+\end{figure}
+
+\subsection{Deployment Diagram}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.6cm]
+\node[draw,rounded corners,fill=blue!5,minimum width=3.4cm,minimum height=5.2cm,label={[font=\footnotesize\bfseries]north:Server A (Jenkins)}] (A) {};
+\node[box=blue] at ([yshift=1.3cm]A) {Jenkins};
+\node[box=orange] at ([yshift=0cm]A) {SonarQube};
+\node[box=gray] at ([yshift=-1.3cm]A) {Docker Engine};
+\node[draw,rounded corners,fill=green!5,minimum width=6.4cm,minimum height=5.2cm,right=2cm of A,label={[font=\footnotesize\bfseries]north:Server B (learning.run.place)}] (B) {};
+\node[box=blue] at ([xshift=-1.5cm,yshift=1.6cm]B) {nginx-proxy\\:80/:443};
+\node[box=blue] at ([xshift=1.5cm,yshift=1.6cm]B) {acme-\\companion};
+\node[box=green] at ([xshift=-1.5cm,yshift=0.2cm]B) {frontend};
+\node[box=green] at ([xshift=1.5cm,yshift=0.2cm]B) {api-gateway};
+\node[box=orange] at ([yshift=-1.0cm]B) {12 microservices};
+\node[box=red] at ([yshift=-1.9cm]B) {Prometheus, Loki, Promtail};
+\node[draw,rounded corners,fill=yellow!15,above right=0.2cm and 1.0cm of B,font=\footnotesize] (hub) {Docker Hub};
+\node[draw,rounded corners,fill=gray!10,below=1.0cm of A,minimum width=3.4cm,font=\footnotesize,align=center] (aws) {AWS EC2 demo\\(Terraform)};
+\node[draw,rounded corners,fill=gray!10,below=1.0cm of B,xshift=1.5cm,minimum width=3.4cm,font=\footnotesize] (graf) {Laptop: Grafana viewer};
+\draw[arr] (A) -- node[above,font=\scriptsize]{SSH deploy} (B);
+\draw[arr] (A.north east) to[bend left=20] node[above,font=\scriptsize]{push} (hub);
+\draw[arr] (hub) to[bend left=20] node[right,font=\scriptsize]{pull} (B.north east);
+\draw[arr] (A) -- node[left,font=\scriptsize]{Terraform} (aws);
+\draw[darr] (graf) -- node[right,font=\scriptsize]{queries} (B);
+\end{tikzpicture}
+\caption{Deployment diagram}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.4cm}p{3.1cm}X@{}}
+\toprule
+\textbf{Node} & \textbf{Runs} & \textbf{Notes}\\
+\midrule
+Server A (EC2 ``Jenkins server'') & Jenkins, SonarQube, Docker & Builds and publishes images; holds credentials for Docker Hub, SSH and chat webhook\\
+Server B (EC2 ``Ansible'') & Compose stack & Public entry on ports 80 and 443; domain \texttt{learning.run.place}\\
+Docker Hub & Image registry & Namespace \texttt{docker.io/gurlx}, tag = build number\\
+AWS EC2 (demo) & Application copy & Created or destroyed by Terraform from the pipeline\\
+Developer laptop & Grafana & Pure viewer to keep the server light\\
+\bottomrule
+\end{tabularx}
+\caption{Deployment nodes}
+\end{table}
+
+\subsection{Network and Port Design}
+All containers join one bridge network, \texttt{app-net}. Docker's internal DNS lets the gateway reach a service by its name, for example \texttt{http://user-service:3001}. In local mode only the frontend is published (\texttt{8090:80}). In production only \texttt{nginx-proxy} is published (ports 80 and 443). Services use \texttt{expose}, never \texttt{ports}, so they cannot be reached from the host network.
+
+\begin{lstlisting}[caption={Local access check},label={lst:net}]
+$ docker compose ps --format '{{.Service}} {{.Status}}'
+frontend Up 39 seconds (healthy)
+api-gateway Up 39 seconds (healthy)
+user-service Up 40 seconds (healthy)
+...
+\end{lstlisting}
+
+\subsection{API Gateway Design}
+The gateway holds a table of services, each with an environment-overridable URL, a public path and a target path. For every entry it registers a proxy with a path filter and a rewrite rule. Health routes are registered first because a path filter matches by prefix and \texttt{/api/health/...} would otherwise be captured by a general rule.
+
+\begin{lstlisting}[caption={Gateway routing table (excerpt of \texttt{services/api-gateway/server.js})}]
+const SERVICES = {
+  'user-service': { url: process.env.USER_SERVICE_URL || 'http://user-service:3001',
+                    apiPath: '/api/users', targetPath: '/users' },
+  ...
+};
+Object.entries(SERVICES).forEach(([, { url, apiPath, targetPath }]) => {
+  app.use(createProxyMiddleware({
+    pathFilter: apiPath, target: url, changeOrigin: true,
+    pathRewrite: { [`^${apiPath}`]: targetPath },
+  }));
+});
+\end{lstlisting}
+
+\subsection{Microservice Template}
+Every backend follows the same shape, which keeps the code small and uniform.
+\begin{lstlisting}[caption={\texttt{product-service/server.js}}]
+const express = require('express');
+const app = express();
+const PORT = process.env.PORT || 3002;
+const products = [
+  { id: 1, name: 'Keyboard', price: 29.99 },
+  { id: 2, name: 'Mouse', price: 14.99 },
+];
+app.get('/health', (req, res) => res.json({ status: 'ok', service: 'product-service' }));
+app.get('/products', (req, res) => res.json(products));
+app.get('/products/:id', (req, res) => {
+  const product = products.find(p => p.id === Number(req.params.id));
+  if (!product) return res.status(404).json({ error: 'not found' });
+  res.json(product);
+});
+app.listen(PORT, () => console.log(`product-service listening on ${PORT}`));
+\end{lstlisting}
+
+\subsection{Docker Image Design}
+Each service image starts from \texttt{node:20-alpine}, copies \texttt{package.json}, installs production dependencies only, copies the source, sets the port and declares a health check. Copying \texttt{package.json} before the source lets Docker reuse the dependency layer when only code changes. Alpine keeps images small (about 209 MB on disk for a service, 93 MB for the Nginx frontend, as reported by \texttt{docker images}).
+
+\begin{lstlisting}[caption={Gateway Dockerfile}]
+FROM node:20-alpine
+WORKDIR /app
+COPY package.json ./
+RUN npm install --omit=dev
+COPY server.js openapi.js ./
+ENV PORT=8080
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=3s --retries=3 \
+  CMD wget -qO- http://localhost:8080/health || exit 1
+CMD ["node", "server.js"]
+\end{lstlisting}
+
+\subsection{CI/CD Pipeline Design}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.6cm}X@{}}
+\toprule
+\textbf{Stage} & \textbf{Action}\\
+\midrule
+Checkout & \texttt{checkout scm} fetches the commit that triggered the build.\\
+SonarQube Analysis & Runs the scanner with a token from Jenkins credentials.\\
+Quality Gate & Waits for the gate result; currently reported without blocking.\\
+Build images & Builds all 14 images, tagged \texttt{\$REGISTRY/<name>:\$BUILD\_NUMBER}.\\
+Push images & Logs in to Docker Hub with stored credentials and pushes each image.\\
+Deploy to server & Copies the production compose file and \texttt{.env}, then runs \texttt{docker compose pull} and \texttt{up -d} over SSH.\\
+Terraform stage & Provisions or destroys the demo EC2 instance according to \texttt{INFRA\_ACTION}.\\
+Post actions & Posts a summary with stage durations to Google Chat; failure of the webhook never fails the build.\\
+\bottomrule
+\end{tabularx}
+\caption{Jenkins stages}
+\end{table}
+Two build parameters control a run: \texttt{INFRA\_ACTION} (BUILD or DESTROY) and \texttt{SERVER\_NUMBER}. Concurrent builds are disabled and console output carries timestamps. Stage durations are measured with \texttt{Date}, because the Jenkins script sandbox rejects \texttt{System.nanoTime()}; this was one of the pipeline-wide failures fixed during development.
+
+\subsection{TLS and Domain Design}
+In production \texttt{nginx-proxy} listens on 80 and 443 and watches the Docker socket. When the frontend container starts with \texttt{VIRTUAL\_HOST=\$DOMAIN} and \texttt{LETSENCRYPT\_HOST=\$DOMAIN}, nginx-proxy creates a virtual host and \texttt{acme-companion} requests and renews a Let's Encrypt certificate, using the e-mail in \texttt{LETSENCRYPT\_EMAIL}. No manual Nginx or Certbot commands are needed.
+
+\subsection{Infrastructure as Code Design}
+\textbf{Terraform} files (\texttt{main.tf}, \texttt{variables.tf}, \texttt{outputs.tf}) define an EC2 instance and key pair. State files and \texttt{.pem} keys are in \texttt{.gitignore}. \textbf{Ansible} (\texttt{ansible/}) holds \texttt{playbook-deploy-server.yml} (Docker and deploy user), \texttt{playbook-jenkins.yml} (Jenkins), \texttt{playbook-deploy-app.yml} (application) and \texttt{site.yml}, with an \texttt{env.j2} template that renders the \texttt{.env} file.
+
+\subsection{Observability Design}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=1.2cm]
+\node[box=orange] (c) {Containers\\and host};
+\node[box=blue, right=1.6cm of c, yshift=0.9cm] (ce) {cAdvisor,\\node-exporter};
+\node[box=blue, right=1.6cm of c, yshift=-0.9cm] (pt) {Promtail};
+\node[box=green, right=1.6cm of ce] (pr) {Prometheus};
+\node[box=green, right=1.6cm of pt] (lo) {Loki};
+\node[box=red, right=1.6cm of $(pr)!0.5!(lo)$] (gf) {Grafana};
+\draw[arr] (c) -- (ce); \draw[arr] (c) -- (pt);
+\draw[arr] (pr) -- node[above,font=\scriptsize]{scrape} (ce);
+\draw[arr] (pt) -- node[below,font=\scriptsize]{push} (lo);
+\draw[arr] (gf) -- (pr); \draw[arr] (gf) -- (lo);
+\end{tikzpicture}
+\caption{Observability data paths}
+\end{figure}
+Prometheus uses a 15-second scrape and evaluation interval with jobs for itself, node-exporter and cAdvisor. Grafana is provisioned from files: data sources in \texttt{provisioning/datasources} and dashboards in \texttt{provisioning/dashboards}.
+
+\subsection{Frontend Design}
+The dashboard has no framework. \texttt{app.js} polls health every 8 seconds, loads statistics every 8 seconds and deployment information every 30 seconds. Dynamic values are escaped before insertion into the page to prevent cross-site scripting. A small script applies the saved theme before the page paints to avoid a flash. Nginx proxies \texttt{/api/}, \texttt{/gateway-health}, \texttt{/version}, \texttt{/api-docs} and serves \texttt{/docs} from \texttt{docs.html}. The footer, added as part of this report, reads: ``Built by Gurpiyar Singh $\cdot$ URN 2302529 $\cdot$ DevOps Intern at AppSmartz, Mohali''.
+
+\subsection{Database Design}
+The project has no database, by design. Each service keeps a JavaScript array. The logical model is nevertheless useful, and it shows what a future database would contain.
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[ent/.style={draw,fill=blue!8,align=left,font=\scriptsize,inner sep=4pt}, rel/.style={draw,diamond,fill=yellow!20,font=\tiny,inner sep=1pt,aspect=1.6}]
+\node[ent] (U) {\textbf{USER}\\id (PK)\\name};
+\node[ent,right=2.8cm of U] (O) {\textbf{ORDER}\\id (PK)\\userId (FK)\\product\\quantity\\status};
+\node[ent,right=2.8cm of O] (P) {\textbf{PRODUCT}\\id (PK)\\name\\price};
+\node[ent,below=1.6cm of P] (I) {\textbf{INVENTORY}\\id (PK)\\product\\stock};
+\node[ent,below=1.6cm of O] (PAY) {\textbf{PAYMENT}\\id (PK)\\orderId (FK)\\amount\\status};
+\node[ent,below=1.6cm of U] (R) {\textbf{REVIEW}\\id (PK)\\product\\rating\\comment};
+\node[ent,below=1.7cm of PAY] (SH) {\textbf{SHIPMENT}\\id (PK)\\orderId (FK)\\status};
+\node[rel] at ($(U)!0.5!(O)$) {places};
+\node[rel] at ($(O)!0.5!(P)$) {contains};
+\node[rel] at ($(P)!0.5!(I)$) {stocked};
+\node[rel] at ($(O)!0.5!(PAY)$) {paid by};
+\node[rel] at ($(PAY)!0.5!(SH)$) {ships};
+\draw (U)--(O); \draw (O)--(P); \draw (P)--(I); \draw (O)--(PAY); \draw (PAY)--(SH); \draw (U)--(R); \draw (R) -- (P);
+\node[font=\tiny] at ($(U)!0.2!(O)+(0,0.25)$) {1}; \node[font=\tiny] at ($(U)!0.8!(O)+(0,0.25)$) {N};
+\node[font=\tiny] at ($(O)!0.2!(P)+(0,0.25)$) {N}; \node[font=\tiny] at ($(O)!0.8!(P)+(0,0.25)$) {1};
+\end{tikzpicture}
+\caption{Entity--relationship diagram (logical model of the in-memory data)}
+\end{figure}
+Field names above \texttt{id}, \texttt{name}, \texttt{price}, \texttt{product}, \texttt{quantity}, \texttt{status} and \texttt{stock} are taken from the running services (\texttt{order-service} stores \texttt{userId}, \texttt{product}, \texttt{quantity} and \texttt{status}). Entities such as payment, review and shipment follow the same pattern and their exact fields are in each \texttt{server.js}. Foreign keys are logical only. Because each service owns its data, a real deployment would keep one database schema per service and exchange identifiers through the API, not through joins.
+
+\subsection{Security Design and Known Gaps}
+A security review is documented in \texttt{SECURITY.md} (dated 2026-10-23). The frontend was hardened against XSS. Secrets such as the Docker Hub login, SSH key and chat webhook come from Jenkins credentials. \texttt{*.pem} files and Terraform state are ignored by Git. Open items, accepted for a training project, include demo credentials and a mock token in \texttt{auth-service}, no authentication or rate limiting at the gateway, unpinned dependencies without lock files, and \texttt{StrictHostKeyChecking=no} on the deploy SSH connection.
+
+\subsection{Design Decisions and Trade-offs}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.2cm}p{3.8cm}X@{}}
+\toprule
+\textbf{Decision} & \textbf{Chosen} & \textbf{Reason and trade-off}\\
+\midrule
+Data storage & In-memory arrays & Keeps focus on delivery; data is lost on restart\\
+Orchestration & Docker Compose & Simple on one host; no automatic scaling or self-healing across hosts\\
+TLS & nginx-proxy + acme-companion & No manual certificate handling; depends on Docker socket access\\
+Grafana location & Local laptop & Saves server memory; dashboards are not always online\\
+Gateway & Custom Express proxy & Full control and easy to read; fewer features than Kong or Envoy\\
+Quality gate & Non-blocking & Pipeline keeps working when Sonar is unavailable; weaker enforcement\\
+\bottomrule
+\end{tabularx}
+\caption{Key design decisions}
+\end{table}
+
+\subsection{Mapping of Design to Objectives}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{4.4cm}X@{}}
+\toprule
+\textbf{Objective} & \textbf{Design elements that meet it}\\
+\midrule
+Microservices application & Twelve Express services, API gateway with path rewriting, Swagger UI, Nginx dashboard (Sections 4.2 to 4.8)\\
+CI/CD automation & Jenkins declarative pipeline, SonarQube stage, Docker Hub images tagged per build, SSH deployment with Compose\\
+Secure public hosting & nginx-proxy with \texttt{VIRTUAL\_HOST}, acme-companion for Let's Encrypt, only ports 80, 443 and 22 open\\
+Observability and repeatability & Prometheus, node-exporter, cAdvisor, Loki, Promtail, Grafana; Terraform and Ansible for servers\\
+\bottomrule
+\end{tabularx}
+\caption{How the design meets each objective}
+\end{table}
+
+\subsection{Design Summary}
+The design keeps each concern in its own layer. Users only ever reach the Nginx frontend, which forwards API calls to the gateway, which in turn is the only component that knows where each service lives. Because the gateway reads service addresses from environment variables, the same images run unchanged on a laptop and on the deploy server. The pipeline builds every image once and deploys exactly that image, so what was analysed and tested is what runs in production. Monitoring is attached from outside through cAdvisor, node-exporter and Promtail, so the services needed no code changes to become observable.
+
+
+% ======================================================================
+\clearpage
+\section{Testing Module}
+\subsection{Testing Techniques}
+\begin{itemize}[itemsep=3pt]
+  \item \textbf{Static analysis:} SonarQube scans every commit for bugs, vulnerabilities and code smells.
+  \item \textbf{Functional (black-box) testing:} each route is called through the gateway with \texttt{curl}, Swagger UI and the dashboard's API console, and the status code and body are checked.
+  \item \textbf{Integration testing:} requests travel the whole path (browser, Nginx, gateway, service), which proves routing and path rewriting.
+  \item \textbf{Container health testing:} Docker health checks and the dashboard health grid confirm every container is serving.
+  \item \textbf{Negative and fault testing:} invalid input, unknown routes and a deliberately stopped service show how failures are reported and contained.
+  \item \textbf{Load testing:} Apache Bench (\texttt{ab}) measures throughput and latency of the gateway path.
+  \item \textbf{Pipeline testing:} each Jenkins stage is observed on real runs; failures found this way were fixed (see Section~6).
+  \item \textbf{Security review:} manual audit documented in \texttt{SECURITY.md}, plus \texttt{npm audit}.
+\end{itemize}
+Automated unit-test suites are not part of the current scope. Adding Jest/Supertest tests to each service, run as a pipeline stage, is listed as future work.
+
+\subsection{Test Environment}
+Tests were run on the developer laptop (Ubuntu Linux, 15 GB RAM) using \texttt{docker compose up --build}. The dashboard was reached at \texttt{http://localhost:8090}. All 14 containers reported \emph{healthy}.
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{3.6cm}X@{}}
+\toprule
+\textbf{Tool} & \textbf{Use in testing}\\
+\midrule
+\texttt{curl} & Functional and negative tests of every route through the gateway\\
+Swagger UI & Manual requests from the OpenAPI document\\
+Dashboard API console & End-to-end requests from the browser through Nginx and the gateway\\
+Apache Bench (\texttt{ab}) & Load test of \texttt{GET /api/products}\\
+\texttt{docker ps}, \texttt{docker stats} & Health status and memory/CPU use of each container\\
+\texttt{openssl s\_client} & Inspection of the live HTTPS certificate\\
+SonarQube & Static analysis on every pipeline run\\
+\bottomrule
+\end{tabularx}
+\caption{Testing tools}
+\end{table}
+
+\textbf{Entry criteria:} all images build and \texttt{docker compose up} reports every container healthy. \textbf{Exit criteria:} every functional test case passes, no request fails under load, and stopping one service does not affect the others.
+
+\textbf{Test procedure:}
+\begin{enumerate}[itemsep=1pt]
+  \item Build and start the stack with \texttt{docker compose up -d --build} and wait until all containers report \emph{healthy}.
+  \item Run the functional test cases TC01 to TC19 with \texttt{curl} and compare the status code and body with the expected result.
+  \item Repeat a sample of the requests from Swagger UI and the dashboard console to confirm the browser path.
+  \item Stop \texttt{product-service} and run TC20 and TC21, then restart it and run TC22.
+  \item Run the Apache Bench load test and record throughput and latency percentiles.
+  \item Record memory and CPU use with \texttt{docker stats}.
+\end{enumerate}
+
+\subsection{Test Cases}
+\begin{table}[H]
+\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}p{1cm}p{3.6cm}p{3.1cm}p{1.6cm}p{1.1cm}@{}}
+\toprule
+\textbf{ID} & \textbf{Test} & \textbf{Expected} & \textbf{Actual} & \textbf{Result}\\
+\midrule
+TC01 & GET /gateway-health & 200, status ok & 200 & Pass\\
+TC02 & GET /version & JSON with version, domain, serviceCount & 200, \texttt{serviceCount:12} & Pass\\
+TC03 & GET /api/health/\textit{svc} for all 12 services & 200 each & 200 $\times$ 12 & Pass\\
+TC04 & GET /api/users & list of users & 200, 2 users & Pass\\
+TC05 & GET /api/products & list of products & 200, 2 products & Pass\\
+TC06 & GET /api/orders & list of orders & 200 & Pass\\
+TC07 & GET /api/cart & cart list & 200 & Pass\\
+TC08 & GET /api/inventory & stock list & 200 & Pass\\
+TC09 & GET /api/payments & payment list & 200 & Pass\\
+TC10 & GET /api/notifications & list & 200 & Pass\\
+TC11 & GET /api/reviews & list & 200 & Pass\\
+TC12 & GET /api/shipments & list & 200 & Pass\\
+TC13 & GET /api/search?q=mouse & results contain Mouse & 200, \texttt{["Mouse"]} & Pass\\
+TC14 & GET /api/stats & totals and uptime & 200 & Pass\\
+TC15 & POST /api/users \{"name":"Gurpiyar"\} & 201 and new id & 201, id 3 & Pass\\
+TC16 & POST /api/auth/login (valid demo account) & 200 and token & 200 & Pass\\
+TC17 & POST /api/orders with empty body & 400 and error & 400 & Pass\\
+TC18 & GET /api/users/99 & 404 & 404 & Pass\\
+TC19 & GET /api/nothing & 404 & 404 & Pass\\
+TC20 & Stop product-service, call /api/products & error, gateway stays up & 500; gateway 200 & Pass\\
+TC21 & During TC20 call /api/users & still 200 & 200 & Pass\\
+TC22 & Restart product-service & recovers without redeploy & 200 after 4 s & Pass\\
+TC23 & Dashboard loads at / and /docs & page renders & rendered & Pass\\
+TC24 & Swagger UI at /api-docs & UI renders & rendered & Pass\\
+TC25 & Footer shows name, URN, internship & text visible & visible & Pass\\
+TC26 & POST /api/auth (no sub-path) & -- & 404 & Note\\
+\bottomrule
+\end{tabularx}
+\caption{Functional and fault test cases (local run)}
+\label{tab:tests}
+\end{table}
+TC26 is a documented limitation, not a defect in the demo: the gateway maps \texttt{/api/auth} to the service root and the auth service implements only \texttt{/login}, so the working URL is \texttt{/api/auth/login}.
+
+\subsection{Sample Test Output}
+\begin{lstlisting}[caption={Requests and responses captured during testing}]
+GET /gateway-health   {"status":"ok","service":"api-gateway"}        HTTP 200
+GET /api/users        [{"id":1,"name":"Alice"},{"id":2,"name":"Bob"}] HTTP 200
+GET /api/products     [{"id":1,"name":"Keyboard","price":29.99},
+                       {"id":2,"name":"Mouse","price":14.99}]         HTTP 200
+GET /api/search?q=mouse  {"query":"mouse","results":["Mouse"]}        HTTP 200
+GET /api/stats        {"totalUsers":2,"totalOrders":2,
+                       "totalRevenue":59.97,"uptimeSeconds":39}       HTTP 200
+GET /version          {"version":"local-dev","domain":"localhost",
+                       "serviceCount":12}                             HTTP 200
+POST /api/users       {"id":3,"name":"Gurpiyar"}                      HTTP 201
+\end{lstlisting}
+
+\subsection{Pipeline Test Cases}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{1cm}p{4.2cm}X@{}}
+\toprule
+\textbf{ID} & \textbf{Scenario} & \textbf{Expected behaviour}\\
+\midrule
+PT01 & Push to GitHub & Webhook starts a build\\
+PT02 & Sonar analysis fails to authenticate & Build continues, issue reported (non-blocking)\\
+PT03 & Build with \texttt{INFRA\_ACTION=BUILD} & Images pushed, stack deployed, EC2 created\\
+PT04 & Build with \texttt{INFRA\_ACTION=DESTROY} & EC2 removed, deployment skipped\\
+PT05 & Chat webhook unreachable & Build result unchanged\\
+PT06 & Two pushes in quick succession & Builds run one at a time\\
+\bottomrule
+\end{tabularx}
+\caption{Pipeline test scenarios}
+\end{table}
+
+% ======================================================================
+\clearpage
+\section{Performance of the Project Developed (So Far)}
+\subsection{Work Completed}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{5.2cm}p{2.2cm}X@{}}
+\toprule
+\textbf{Work item} & \textbf{Status} & \textbf{Evidence}\\
+\midrule
+12 microservices and health endpoints & Complete & \texttt{services/*/server.js}\\
+API gateway with routing and \texttt{/version} & Complete & \texttt{services/api-gateway}\\
+OpenAPI 3 spec and Swagger UI & Complete & \texttt{/api-docs}\\
+Dockerfile per service, Compose (dev and prod) & Complete & \texttt{docker-compose*.yml}\\
+Frontend dashboard and \texttt{/docs} page & Complete & \texttt{services/frontend}\\
+Dark/light theme, XSS hardening & Complete & commit log, \texttt{SECURITY.md}\\
+Jenkins pipeline, Docker Hub push, SSH deploy & Complete & \texttt{Jenkinsfile}\\
+SonarQube analysis stage & Complete (non-blocking) & \texttt{Jenkinsfile}\\
+Public HTTPS domain via nginx-proxy + ACME & Complete & \texttt{learning.run.place}\\
+Terraform demo EC2 with BUILD/DESTROY & Complete & \texttt{terraform/}\\
+Ansible playbooks and Ansible-based pipeline & Complete & \texttt{ansible/}, \texttt{Jenkinsfile.ansible}\\
+Prometheus, Loki, Promtail, Grafana config & Complete & \texttt{monitoring/}\\
+Security audit and knowledge base & Complete & \texttt{SECURITY.md}, \texttt{KNOWLEDGE.md}\\
+Unit/integration test suites in the pipeline & Planned & --\\
+Blocking quality gate & Planned & --\\
+JWT authentication and database & Planned & --\\
+\bottomrule
+\end{tabularx}
+\caption{Progress against the plan}
+\end{table}
+
+\subsection{Project Size}
+The repository holds 59 commits between 9 September and 23 October 2026. The twelve backend services total 337 lines of JavaScript, the dashboard script is 376 lines, and there are two pipeline definitions, four Compose files, one Terraform module and four Ansible playbooks. The small size of the application code is intentional.
+
+\subsection{Measured Performance}
+Measurements below were taken on the local Docker Compose deployment with Apache Bench against \texttt{GET /api/products}, which crosses the Nginx frontend, the gateway and the product service.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Metric} & \textbf{Value}\\
+\midrule
+Requests / concurrency & 5000 / 25\\
+Failed requests & 0\\
+Throughput & 1777 requests per second\\
+Mean latency & 14.1 ms\\
+Median (50\%) & 13 ms\\
+95th percentile & 20 ms\\
+99th percentile & 24 ms\\
+Single request via gateway (idle) & 2.3 to 2.9 ms\\
+1000 requests, 20 parallel (curl) & 1.56 s, all HTTP 200\\
+\bottomrule
+\end{tabular}
+\caption{Gateway path performance}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Container} & \textbf{Memory (idle)}\\
+\midrule
+Each backend service & 12.8 to 17.9 MiB\\
+API gateway & 18.0 MiB\\
+Frontend (Nginx) & 14.0 MiB\\
+All 14 containers (approx.) & 220 MiB\\
+\bottomrule
+\end{tabular}
+\caption{Resource use measured with \texttt{docker stats}; CPU was 0.00\% at idle}
+\end{table}
+The full application therefore needs about a quarter of a gigabyte of RAM, which confirms that the 4 GiB deploy server has ample room for Prometheus and Loki as well.
+
+\subsection{Resilience Result}
+When \texttt{product-service} was stopped, the gateway returned an error for \texttt{/api/products} only. All other routes and the gateway health stayed at HTTP 200. After the container was started again, the route recovered within four seconds with no redeployment. This shows that failures are isolated to one service, which is the main benefit of the architecture.
+
+\subsection{Problems Faced and Solutions}
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}p{4.6cm}X@{}}
+\toprule
+\textbf{Problem} & \textbf{Solution}\\
+\midrule
+Pipeline aborted on the first stage with a script-security error for \texttt{System.nanoTime()} & Replaced it with \texttt{Date} based timing, which the sandbox allows.\\
+\texttt{stageDurations} variable failed with ``No such property'' & Declared it with \texttt{@Field} so it is a real field of the script class.\\
+Another sandbox rejection for a JSON helper class & Removed the dependency on \texttt{JsonSlurperClassic}.\\
+SonarQube returned HTTP 401 & Passed the analysis token explicitly, then made analysis and gate non-blocking.\\
+Dashboard flickered on refresh & Reduced full re-renders and escaped values in the UI code.\\
+Terraform key and IAM issues for the EC2 demo & Rotated the SSH key and widened the IAM policy.\\
+\bottomrule
+\end{tabularx}
+\caption{Problems encountered during development}
+\end{table}
+
+\subsection{Remaining Work}
+\begin{enumerate}[itemsep=2pt]
+  \item Add automated unit and integration tests and a test stage in Jenkins.
+  \item Make the quality gate blocking once SonarQube access is stable.
+  \item Replace the mock authentication with signed JWT tokens verified at the gateway.
+  \item Add a persistent database (for example PostgreSQL) per service.
+  \item Expose \texttt{/metrics} endpoints in each service and add Grafana alerts.
+  \item Pin dependency versions and commit lock files.
+  \item Evaluate Kubernetes using the same images.
+\end{enumerate}
+
+% ======================================================================
+\clearpage
+\section{Output Screens}
+The screenshots were captured from the live deployment at \url{https://learning.run.place} (build \#63, Chrome headless, 1440 pixels wide). The performance figures in Section~6 come from a local Docker Compose run.
+
+\subsection{Dashboard}
+\begin{figure}[H]
+\centering
+\includegraphics[height=0.64\textheight]{img/live_dashboard.png}
+\caption{Full dashboard: architecture, live health of all services, observability, API console, data tables, analytics, tech stack and footer with author credit}
+\end{figure}
+The strip under the header shows the build (\#63), domain (\texttt{learning.run.place}) and service count, read from \texttt{/version}. The health grid shows each container with its response time and a ``healthy'' label.
+
+\subsection{Documentation Page}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{img/live_docs.png}
+\caption{Documentation page served at \texttt{/docs}}
+\end{figure}
+The \texttt{/docs} page is served by the same Nginx container as the dashboard. It explains the architecture, lists every service with its port and public path, describes the pipeline stages and links to the Swagger UI, so a new reader can understand the platform without opening the repository.
+
+\subsection{Swagger UI}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{img/live_swagger.png}
+\caption{Interactive API documentation at \texttt{/api-docs}}
+\end{figure}
+
+\subsection{Jenkins Pipeline}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{img/jenkins.png}
+\caption{Jenkins Stage View of the \texttt{devops-microservices-demo} pipeline. Build \#63 passed every stage, and the last successful artifact is the generated key file for the demo EC2 instance.}
+\end{figure}
+The Stage View lists the stages of the pipeline in order and the time each took. Build \#63 passed all of them. Builds \#56 to \#62 include several failures, mostly in the Quality Gate, Push, Deploy and Terraform stages, which were the pipeline problems fixed during development (Section~6.5). Build \#58 and build \#63 are green end to end.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Stage} & \textbf{Average} & \textbf{Build \#63}\\
+\midrule
+Declarative: Checkout SCM & 589 ms & 279 ms\\
+Checkout & 526 ms & 398 ms\\
+SonarQube Analysis & 24 s & 22 s\\
+Quality Gate & 383 ms & 207 ms\\
+Build images & 12 s & 15 s\\
+Push images & 21 s & 27 s\\
+Deploy to server & 14 s & 29 s\\
+Manage demo EC2 instance (Terraform) & 24 s & 39 s\\
+Declarative: Post Actions & 1 s & 1 s\\
+\midrule
+\textbf{Full run} & \textbf{about 2 min 36 s} & \textbf{about 2 min 13 s}\\
+\bottomrule
+\end{tabular}
+\caption{Stage times read from the Jenkins Stage View}
+\end{table}
+A commit therefore reaches the public server in roughly two and a half minutes without any manual step.
+
+\subsection{SonarQube Analysis}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{img/sonar.png}
+\caption{SonarQube Community Build, project \emph{DevOps Microservices Demo}, Activity page}
+\end{figure}
+The Activity page records one analysis per pipeline run, labelled with the build number as the version. The quality gate was \emph{Failed} for version 59 and \emph{Passed} for version 61. The issue count stayed close to 62 across the analyses shown (the tooltip for version 60 reports 62 issues), which is the baseline to reduce in later work. This history is evidence that the SonarQube stage of the pipeline runs on every build and that its result is tracked over time.
+
+\subsection{AWS Infrastructure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{img/aws_ec2.png}
+\caption{AWS EC2 console (region Asia Pacific, Sydney): the Jenkins server and the deploy server are running with 3/3 status checks passed}
+\end{figure}
+The console shows three instances. \emph{Jenkins server} (\texttt{c7i-flex.large}, public address 13.55.246.244) hosts Jenkins and SonarQube. The instance named \emph{Ansible} (\texttt{c7i-flex.large}) is the deploy server. It has the Elastic IP 15.134.243.64, which is the address \texttt{learning.run.place} resolves to, and it is configured by the Ansible playbooks. A third instance, \emph{Demo-server-bitbucket} (\texttt{t3.micro}), is stopped and is not part of this project. Both running instances passed all three status checks. An Elastic IP stays the same across restarts, which is why the domain keeps working after the instances are stopped and started.
+
+\subsection{Grafana Dashboard}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{img/grafana.png}
+\caption{Grafana dashboard \emph{Microservices Platform}, running on the developer laptop and reading from the deploy server's Prometheus (port 9090) and Loki (port 3100)}
+\end{figure}
+The dashboard is provisioned from \texttt{monitoring/grafana-local/provisioning/dashboards/microservices-demo.json}. The top row shows 15 running application containers (the 14 services plus the authentication database), 4 Prometheus targets up, host CPU at 7.6\%, host memory at 37.1\%, root disk at 36.9\% and a total of 308 MiB of memory used by the application containers. The time-series panels show memory, CPU and network traffic per container and host CPU by mode. The bottom panel shows live container logs from Loki, here the nginx-proxy and acme-companion logs. Health-check requests from \texttt{wget} are filtered out of the log query.
+
+Only the two ports 9090 and 3100 of the server are opened for this, restricted to the developer's IP address. Grafana itself does not run on the server. The metric history in the graphs begins a few minutes before the screenshot because the Prometheus container had been stopped earlier and was restarted for this capture.
+
+\subsection{Command-Line Output}
+\begin{lstlisting}[caption={Container status after \texttt{docker compose up -d --build}}]
+analytics-service     Up 40 seconds (healthy)
+api-gateway           Up 39 seconds (healthy)
+auth-service          Up 40 seconds (healthy)
+cart-service          Up 40 seconds (healthy)
+frontend              Up 39 seconds (healthy)
+inventory-service     Up 40 seconds (healthy)
+notification-service  Up 40 seconds (healthy)
+order-service         Up 40 seconds (healthy)
+payment-service       Up 40 seconds (healthy)
+product-service       Up 40 seconds (healthy)
+review-service        Up 40 seconds (healthy)
+search-service        Up 40 seconds (healthy)
+shipping-service      Up 40 seconds (healthy)
+user-service          Up 40 seconds (healthy)
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Load test summary from Apache Bench}]
+$ ab -n 5000 -c 25 http://localhost:8090/api/products
+Complete requests:      5000
+Failed requests:        0
+Requests per second:    1777.24 [#/sec] (mean)
+Time per request:       14.067 [ms] (mean)
+  50%     13
+  95%     20
+  99%     24
+\end{lstlisting}
+\subsection{HTTPS Certificate}
+The certificate served by \texttt{learning.run.place} was inspected with \texttt{openssl s\_client}. It is issued by Let's Encrypt and renewed automatically by acme-companion.
+\begin{lstlisting}[caption={Certificate served by the live site}]
+subject=CN=learning.run.place
+issuer=C=US, O=Let's Encrypt, CN=YR1
+notBefore=Sep 15 09:26:42 2026 GMT
+notAfter=Dec 14 09:26:41 2026 GMT
+X509v3 Subject Alternative Name: DNS:learning.run.place
+
+GET https://learning.run.place/version
+{"version":"63","domain":"learning.run.place","serviceCount":12}   HTTP 200
+\end{lstlisting}
+
+% ======================================================================
+\clearpage
+\section{Conclusion and Future Scope}
+At the midterm stage the platform meets its core objectives. Twelve services, a gateway and a dashboard run as fourteen healthy containers. A Jenkins pipeline builds, publishes and deploys them, the public site is served over HTTPS, and infrastructure is created from code. Measured results are good for a single host: about 1,800 requests per second through the full path with a 95th percentile of 20 ms, using about 220 MiB of RAM in total. Failure of one service did not affect the others.
+
+\subsection{Summary of Achievements}
+\begin{itemize}[itemsep=2pt]
+  \item Twelve microservices, an API gateway with Swagger UI and a live dashboard, all containerised.
+  \item A Jenkins pipeline with SonarQube analysis, Docker Hub publishing and SSH deployment.
+  \item A public HTTPS site at \url{https://learning.run.place} with automatic certificate renewal.
+  \item Terraform and Ansible automation for servers, and Prometheus, Loki and Grafana for monitoring.
+\end{itemize}
+
+\subsection{Learning Outcomes}
+The training so far has given practical experience of containerisation, pipeline design and debugging inside the Jenkins sandbox, reverse proxies and TLS, cloud networking on AWS, infrastructure as code, and reading metrics and logs to find faults. It also showed the value of documenting problems and their fixes as they happen.
+
+\subsection{Future Scope}
+The remaining effort in the second half of the training will go into automated tests, a blocking quality gate, real authentication with JWT, persistent storage, service-level metrics with alerting, and an evaluation of Kubernetes.
+
+% ======================================================================
+\clearpage
+\section{References}
+\begin{enumerate}[leftmargin=1.4cm, itemsep=3pt]
+  \item Docker Inc., \emph{Docker Documentation}, \url{https://docs.docker.com}
+  \item Docker Inc., \emph{Docker Compose Documentation}, \url{https://docs.docker.com/compose/}
+  \item Jenkins Project, \emph{Jenkins User Documentation}, \url{https://www.jenkins.io/doc/}
+  \item SonarSource, \emph{SonarQube Documentation}, \url{https://docs.sonarsource.com/sonarqube/latest/}
+  \item Nginx Inc., \emph{Nginx Documentation}, \url{https://nginx.org/en/docs/}
+  \item nginx-proxy Project, \emph{nginx-proxy and acme-companion}, \url{https://github.com/nginx-proxy/nginx-proxy}
+  \item Electronic Frontier Foundation, \emph{Certbot / Let's Encrypt Documentation}, \url{https://certbot.eff.org}
+  \item Prometheus Authors, \emph{Prometheus Documentation}, \url{https://prometheus.io/docs/}
+  \item Grafana Labs, \emph{Grafana Documentation}, \url{https://grafana.com/docs/grafana/latest/}
+  \item Grafana Labs, \emph{Loki Documentation}, \url{https://grafana.com/docs/loki/latest/}
+  \item HashiCorp, \emph{Terraform Documentation}, \url{https://developer.hashicorp.com/terraform/docs}
+  \item Red Hat, \emph{Ansible Documentation}, \url{https://docs.ansible.com}
+  \item OpenAPI Initiative, \emph{OpenAPI Specification v3.0}, \url{https://spec.openapis.org/oas/v3.0.3}
+  \item SmartBear Software, \emph{Swagger UI Documentation}, \url{https://swagger.io/tools/swagger-ui/}
+  \item OpenJS Foundation, \emph{Express.js Documentation}, \url{https://expressjs.com}
+  \item Node.js Foundation, \emph{Node.js Documentation}, \url{https://nodejs.org/docs/latest/api/}
+  \item Sam Newman, \emph{Building Microservices}, 2nd Edition, O'Reilly Media, 2021.
+  \item Chris Richardson, \emph{Microservices Patterns}, Manning Publications, 2018.
+  \item Jez Humble and David Farley, \emph{Continuous Delivery}, Addison-Wesley, 2010.
+  \item Project repository documents: \texttt{GUIDE.md}, \texttt{KNOWLEDGE.md}, \texttt{SECURITY.md}.
+\end{enumerate}
+\end{document}
