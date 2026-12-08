@@ -28,4 +28,9 @@ app.post('/payments', (req, res) => {
   res.status(201).json(payment);
 });
 
-app.listen(PORT, () => console.log(`payment-service listening on ${PORT}`));
+// Listen only when run directly (node server.js); tests import the app instead.
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`payment-service listening on ${PORT}`));
+}
+
+module.exports = { app };

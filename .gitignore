@@ -20,3 +20,4 @@ terraform/.terraform.lock.hcl
 # Temporary files written by the Jenkins deploy stages
 deploy.env
 deploy-secrets.json
+coverage/

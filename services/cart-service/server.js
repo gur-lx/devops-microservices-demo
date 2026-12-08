@@ -116,4 +116,9 @@ app.delete('/cart', requireUser, wrap(async (req, res) => {
   res.json(EMPTY_CART);
 }));
 
-start(app, { service: SERVICE, port: process.env.PORT || 3004, pool, migrate });
+// Listen only when run directly (node server.js); tests import the app instead.
+if (require.main === module) {
+  start(app, { service: SERVICE, port: process.env.PORT || 3004, pool, migrate });
+}
+
+module.exports = { app, pool, migrate };

@@ -132,4 +132,9 @@ app.post('/orders/checkout', wrap(async (req, res) => {
   res.status(201).json({ checkoutRef, total, orders });
 }));
 
-start(app, { service: SERVICE, port: process.env.PORT || 3003, pool, migrate });
+// Listen only when run directly (node server.js); tests import the app instead.
+if (require.main === module) {
+  start(app, { service: SERVICE, port: process.env.PORT || 3003, pool, migrate });
+}
+
+module.exports = { app, pool, migrate };

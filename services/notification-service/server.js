@@ -23,4 +23,9 @@ app.post('/notifications', (req, res) => {
   res.status(201).json(notification);
 });
 
-app.listen(PORT, () => console.log(`notification-service listening on ${PORT}`));
+// Listen only when run directly (node server.js); tests import the app instead.
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`notification-service listening on ${PORT}`));
+}
+
+module.exports = { app };

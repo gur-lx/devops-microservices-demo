@@ -23,4 +23,9 @@ app.post('/reviews', (req, res) => {
   res.status(201).json(review);
 });
 
-app.listen(PORT, () => console.log(`review-service listening on ${PORT}`));
+// Listen only when run directly (node server.js); tests import the app instead.
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`review-service listening on ${PORT}`));
+}
+
+module.exports = { app };

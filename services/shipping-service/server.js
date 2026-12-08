@@ -18,4 +18,9 @@ app.get('/shipments/:id', (req, res) => {
   res.json(shipment);
 });
 
-app.listen(PORT, () => console.log(`shipping-service listening on ${PORT}`));
+// Listen only when run directly (node server.js); tests import the app instead.
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`shipping-service listening on ${PORT}`));
+}
+
+module.exports = { app };

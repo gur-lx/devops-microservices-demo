@@ -63,4 +63,9 @@ app.get('/stats', async (req, res) => {
   });
 });
 
-start(app, { service: SERVICE, port: process.env.PORT || 3012 });
+// Listen only when run directly (node server.js); tests import the app instead.
+if (require.main === module) {
+  start(app, { service: SERVICE, port: process.env.PORT || 3012 });
+}
+
+module.exports = { app };

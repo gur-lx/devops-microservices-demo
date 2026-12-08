@@ -108,6 +108,11 @@ Object.entries(SERVICES).forEach(([, { url, apiPath, targetPath }]) => {
   }));
 });
 
-const server = app.listen(PORT, () => console.log(`api-gateway listening on ${PORT}`));
-// Each proxy middleware adds one 'close' listener to the server; 24 proxies exceed Node's default of 10.
-server.setMaxListeners(Object.keys(SERVICES).length * 2 + 5);
+// Listen only when run directly (node server.js); tests import the app instead.
+if (require.main === module) {
+  const server = app.listen(PORT, () => console.log(`api-gateway listening on ${PORT}`));
+  // Each proxy middleware adds one 'close' listener to the server; 24 proxies exceed Node's default of 10.
+  server.setMaxListeners(Object.keys(SERVICES).length * 2 + 5);
+}
+
+module.exports = { app };

@@ -243,4 +243,9 @@ app.get('/accounts/count', wrap(async (req, res) => {
   res.json(rows[0]);
 }));
 
-start(app, { service: SERVICE, port: process.env.PORT || 3009, pool, migrate });
+// Listen only when run directly (node server.js); tests import the app instead.
+if (require.main === module) {
+  start(app, { service: SERVICE, port: process.env.PORT || 3009, pool, migrate });
+}
+
+module.exports = { app, pool, migrate };

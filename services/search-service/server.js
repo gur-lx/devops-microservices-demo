@@ -12,4 +12,9 @@ app.get('/search', (req, res) => {
   res.json({ query: q, results });
 });
 
-app.listen(PORT, () => console.log(`search-service listening on ${PORT}`));
+// Listen only when run directly (node server.js); tests import the app instead.
+if (require.main === module) {
+  app.listen(PORT, () => console.log(`search-service listening on ${PORT}`));
+}
+
+module.exports = { app };

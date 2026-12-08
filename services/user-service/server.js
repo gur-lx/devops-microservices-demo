@@ -42,4 +42,9 @@ app.post('/users', wrap(async (req, res) => {
   res.status(201).json(rows[0]);
 }));
 
-start(app, { service: SERVICE, port: process.env.PORT || 3001, pool, migrate });
+// Listen only when run directly (node server.js); tests import the app instead.
+if (require.main === module) {
+  start(app, { service: SERVICE, port: process.env.PORT || 3001, pool, migrate });
+}
+
+module.exports = { app, pool, migrate };
