@@ -11,8 +11,10 @@ services:
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=changeme
+    # Local-only: bound to 127.0.0.1, so it is not reachable from the LAN or
+    # the internet. Port 3001 because 3000 is used by slow-query-monitor.
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3001:3000"
     restart: unless-stopped
 
 volumes:
