@@ -5,7 +5,7 @@ WORKDIR /app
 # Install exactly the locked dependencies; --ignore-scripts blocks install-time scripts from packages.
 COPY shipping-service/package.json shipping-service/package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
-COPY shipping-service/server.js ./
+COPY shipping-service/server.js shared/service-kit.js ./
 ENV PORT=3010
 EXPOSE 3010
 # Run as the unprivileged "node" user that ships with the image, not root.

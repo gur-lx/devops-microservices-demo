@@ -3,7 +3,7 @@ const { createProxyMiddleware } = require('http-proxy-middleware');
 const swaggerUi = require('swagger-ui-express');
 const jwt = require('jsonwebtoken');
 const openapiSpec = require('./openapi');
-const { requiredEnv } = require('./service-kit');
+const { requiredEnv, startIfMain } = require('./service-kit');
 
 
 const app = express();
@@ -108,6 +108,7 @@ Object.entries(SERVICES).forEach(([, { url, apiPath, targetPath }]) => {
   }));
 });
 
-const server = app.listen(PORT, () => console.log(`api-gateway listening on ${PORT}`));
 // Each proxy middleware adds one 'close' listener to the server; 24 proxies exceed Node's default of 10.
-server.setMaxListeners(Object.keys(SERVICES).length * 2 + 5);
+startIfMain(module, app, { service: 'api-gateway', port: PORT, maxListeners: Object.keys(SERVICES).length * 2 + 5 });
+
+module.exports = { app };

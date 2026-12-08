@@ -1,6 +1,6 @@
 // Aggregates live numbers from the other services over HTTP.
 // It owns no data itself, so the stats always match what the services hold.
-const { requiredEnv, createApp, addHealthRoute, start } = require('./service-kit');
+const { requiredEnv, createApp, addHealthRoute, startIfMain } = require('./service-kit');
 
 const SERVICE = 'analytics-service';
 const app = createApp();
@@ -63,4 +63,6 @@ app.get('/stats', async (req, res) => {
   });
 });
 
-start(app, { service: SERVICE, port: process.env.PORT || 3012 });
+startIfMain(module, app, { service: SERVICE, port: process.env.PORT || 3012 });
+
+module.exports = { app };

@@ -1,4 +1,5 @@
 const express = require('express');
+const { startIfMain } = require('./service-kit');
 const app = express();
 app.disable('x-powered-by');
 const PORT = process.env.PORT || 3010;
@@ -18,4 +19,6 @@ app.get('/shipments/:id', (req, res) => {
   res.json(shipment);
 });
 
-app.listen(PORT, () => console.log(`shipping-service listening on ${PORT}`));
+startIfMain(module, app, { service: 'shipping-service', port: PORT });
+
+module.exports = { app };

@@ -1,6 +1,6 @@
 // User profiles, stored in PostgreSQL schema user_svc.
 const { Pool } = require('pg');
-const { requiredEnv, wrap, toId, createApp, addHealthRoute, start } = require('./service-kit');
+const { requiredEnv, wrap, toId, createApp, addHealthRoute, startIfMain } = require('./service-kit');
 
 const SERVICE = 'user-service';
 const pool = new Pool({ connectionString: requiredEnv('DATABASE_URL') });
@@ -42,4 +42,6 @@ app.post('/users', wrap(async (req, res) => {
   res.status(201).json(rows[0]);
 }));
 
-start(app, { service: SERVICE, port: process.env.PORT || 3001, pool, migrate });
+startIfMain(module, app, { service: SERVICE, port: process.env.PORT || 3001, pool, migrate });
+
+module.exports = { app, pool, migrate };

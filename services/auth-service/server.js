@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { requiredEnv, wrap, createApp, addHealthRoute, start } = require('./service-kit');
+const { requiredEnv, wrap, createApp, addHealthRoute, startIfMain } = require('./service-kit');
 
 const SERVICE = 'auth-service';
 const USER_SERVICE_URL = requiredEnv('USER_SERVICE_URL');
@@ -243,4 +243,6 @@ app.get('/accounts/count', wrap(async (req, res) => {
   res.json(rows[0]);
 }));
 
-start(app, { service: SERVICE, port: process.env.PORT || 3009, pool, migrate });
+startIfMain(module, app, { service: SERVICE, port: process.env.PORT || 3009, pool, migrate });
+
+module.exports = { app, pool, migrate };

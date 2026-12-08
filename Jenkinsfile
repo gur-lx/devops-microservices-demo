@@ -108,6 +108,27 @@ pipeline {
             }
         }
 
+        // Unit/API tests with coverage (Jest + supertest, see ./tests). Runs in a node container
+        // through the host Docker daemon, as the jenkins user so no root-owned files are left in
+        // the workspace. A failing test stops the build; coverage/lcov.info feeds SonarQube.
+        stage('Unit tests') {
+            steps {
+                script {
+                    timedStage('Unit tests') {
+                        sh '''
+                            docker run --rm \
+                              --user "$(id -u):$(id -g)" \
+                              -e HOME=/tmp -e CI=true \
+                              -v jenkins_home:/var/jenkins_home \
+                              -w "$WORKSPACE" \
+                              node:20-alpine \
+                              sh -c 'npm ci --no-audit --no-fund && npm test'
+                        '''
+                    }
+                }
+            }
+        }
+
         stage('SonarQube Analysis') {
             // when { expression { params.INFRA_ACTION == 'BUILD' } }   // Terraform disabled for now
             steps {
@@ -145,6 +166,9 @@ pipeline {
                                                   -Dsonar.projectVersion=${IMAGE_TAG} \
                                                   -Dsonar.sources=services \
                                                   -Dsonar.exclusions=**/node_modules/**,**/package-lock.json \
+                                                  -Dsonar.tests=tests \
+                                                  -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info \
+                                                  -Dsonar.coverage.exclusions=services/frontend/**,services/api-gateway/openapi.js \
                                                   -Dsonar.host.url=\$SONAR_HOST_URL \
                                                   -Dsonar.token=\$SONAR_TOKEN
                                             """
