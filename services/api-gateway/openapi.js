@@ -106,11 +106,14 @@ module.exports = {
     },
     '/api/orders/checkout': {
       post: {
-        tags: ['orders'], summary: 'Check out the cart: reserve stock, create orders, clear the cart', ...secured,
+        tags: ['orders'], summary: 'Check out the cart: reserve stock, charge the card, create orders, clear the cart', ...secured,
+        description: 'Test-mode payment: no real money moves. Test cards: 4242 4242 4242 4242 (success), 4000 0000 0000 0002 (declined), 4000 0000 0000 9995 (insufficient funds). Use any future expiry, a 3-digit CVC (4 for Amex) and a name.',
+        requestBody: jsonBody('CheckoutRequest'),
         responses: {
           201: itemResponse('CheckoutResult'),
-          400: { description: 'Cart is empty' },
+          400: { description: 'Cart is empty or the card is invalid', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
           401: unauthorized,
+          402: { description: 'Card declined: nothing is charged and the reserved stock is released', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
           409: { description: 'Not enough stock for one of the items (nothing is reserved)' },
         },
       },
@@ -146,17 +149,14 @@ module.exports = {
     },
 
     '/api/payments': {
-      get: { tags: ['payments'], summary: 'List payments', responses: { 200: listResponse('Payment') } },
-      post: {
-        tags: ['payments'], summary: 'Record a payment',
-        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/NewPayment' } } } },
-        responses: { 201: itemResponse('Payment'), 400: badRequest },
-      },
+      get: { tags: ['payments'], summary: 'List recent payments (public fields only, newest first)', responses: { 200: listResponse('PublicPayment') } },
+    },
+    '/api/payments/mine': {
+      get: { tags: ['payments'], summary: "The signed-in user's payments, newest first", ...secured, responses: { 200: listResponse('Payment'), 401: unauthorized } },
     },
     '/api/payments/{id}': {
-      get: { tags: ['payments'], summary: 'Get a payment by id', parameters: [idParam('payment', 1)], responses: { 200: itemResponse('Payment'), 404: notFound } },
+      get: { tags: ['payments'], summary: 'Get a payment by id (public fields only)', parameters: [idParam('payment', 1)], responses: { 200: itemResponse('PublicPayment'), 404: notFound } },
     },
-
     '/api/notifications': {
       get: { tags: ['notifications'], summary: 'List notifications', responses: { 200: listResponse('Notification') } },
       post: {
@@ -256,7 +256,7 @@ module.exports = {
       },
       CheckoutResult: {
         type: 'object',
-        properties: { checkoutRef: { type: 'string' }, total: { type: 'number' }, orders: { type: 'array', items: { $ref: '#/components/schemas/Order' } } },
+        properties: { checkoutRef: { type: 'string' }, total: { type: 'number' }, payment: { $ref: '#/components/schemas/Payment' }, orders: { type: 'array', items: { $ref: '#/components/schemas/Order' } } },
       },
 
       CartLine: {
@@ -278,8 +278,36 @@ module.exports = {
 
       InventoryItem: { type: 'object', properties: { id: { type: 'integer' }, product: { type: 'string' }, stock: { type: 'integer' } } },
 
-      Payment: { type: 'object', properties: { id: { type: 'integer' }, orderId: { type: 'integer' }, amount: { type: 'number' }, status: { type: 'string' } } },
-      NewPayment: { type: 'object', required: ['orderId', 'amount'], properties: { orderId: { type: 'integer', example: 1 }, amount: { type: 'number', example: 29.99 } } },
+      Card: {
+        type: 'object',
+        required: ['number', 'expMonth', 'expYear', 'cvc', 'name'],
+        properties: {
+          number: { type: 'string', example: '4242 4242 4242 4242' },
+          expMonth: { type: 'integer', example: 12 },
+          expYear: { type: 'integer', example: 2030 },
+          cvc: { type: 'string', example: '123' },
+          name: { type: 'string', example: 'Demo User' },
+        },
+      },
+      CheckoutRequest: { type: 'object', required: ['card'], properties: { card: { $ref: '#/components/schemas/Card' } } },
+      Payment: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' }, userId: { type: 'integer' }, checkoutRef: { type: 'string' }, amount: { type: 'number' },
+          currency: { type: 'string', example: 'USD' }, status: { type: 'string', enum: ['succeeded', 'declined', 'refunded'] },
+          brand: { type: 'string', example: 'visa' }, last4: { type: 'string', example: '4242' },
+          expMonth: { type: 'integer' }, expYear: { type: 'integer' }, cardholder: { type: 'string' },
+          failureCode: { type: 'string', nullable: true, example: 'card_declined' },
+          createdAt: { type: 'string', format: 'date-time' }, refundedAt: { type: 'string', format: 'date-time', nullable: true },
+        },
+      },
+      PublicPayment: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' }, amount: { type: 'number' }, currency: { type: 'string' }, status: { type: 'string' },
+          brand: { type: 'string' }, last4: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' },
+        },
+      },
 
       Notification: { type: 'object', properties: { id: { type: 'integer' }, userId: { type: 'integer' }, message: { type: 'string' } } },
       NewNotification: { type: 'object', required: ['userId', 'message'], properties: { userId: { type: 'integer', example: 1 }, message: { type: 'string', example: 'Your order shipped' } } },

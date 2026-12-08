@@ -21,3 +21,7 @@ terraform/.terraform.lock.hcl
 deploy.env
 deploy-secrets.json
 coverage/
+
+# Runtime folders mounted into containers
+logs/
+data/

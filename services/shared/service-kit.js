@@ -1,6 +1,8 @@
 // Shared building blocks for the Node.js services: config, Express setup, health check,
 // error handling and startup. Every image is built with ./services as the context,
 // so each Dockerfile copies this file in next to its server.js.
+const fs = require('fs');
+const path = require('path');
 const express = require('express');
 
 // Read a required setting from the environment; stop the process if it is missing.
@@ -67,6 +69,18 @@ function start(app, { service, port, pool, migrate, maxListeners }) {
     });
 }
 
+// Append one JSON line ({ time, service, ...record }) to <LOG_DIR>/<fileName>.
+// LOG_DIR defaults to ./logs; in production it is a folder on the host mounted at /app/logs.
+// Logging must never break a request, so write errors are only reported on stderr.
+// Never pass passwords, full card numbers or CVCs in `record`.
+function appendLog(fileName, service, record) {
+  const dir = process.env.LOG_DIR || path.join(process.cwd(), 'logs');
+  const line = `${JSON.stringify({ time: new Date().toISOString(), service, ...record })}\n`;
+  return fs.promises.mkdir(dir, { recursive: true })
+    .then(() => fs.promises.appendFile(path.join(dir, fileName), line))
+    .catch(err => console.error(`${service}: could not write ${fileName}:`, err.message));
+}
+
 // Start the service only when its file is the program entry point (node server.js).
 // Tests require the same file to get the app without opening a port.
 function startIfMain(mod, app, options) {
@@ -75,4 +89,4 @@ function startIfMain(mod, app, options) {
   return true;
 }
 
-module.exports = { requiredEnv, wrap, toId, createApp, addHealthRoute, addErrorHandler, start, startIfMain };
+module.exports = { requiredEnv, wrap, toId, createApp, addHealthRoute, addErrorHandler, start, startIfMain, appendLog };

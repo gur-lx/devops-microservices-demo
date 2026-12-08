@@ -12,6 +12,13 @@
     return `$${Number(n || 0).toFixed(2)}`;
   }
 
+  // Display name for a card brand code from payment-service ('visa' -> 'Visa').
+  const CARD_BRANDS = { visa: 'Visa', mastercard: 'Mastercard', amex: 'Amex', discover: 'Discover' };
+  function cardLabel(brand, last4) {
+    const name = CARD_BRANDS[String(brand || '').toLowerCase()] || 'Card';
+    return `${name} •••• ${last4 || '????'}`;
+  }
+
   function toast(message, kind) {
     let stack = document.getElementById('toast-stack');
     if (!stack) {
@@ -136,6 +143,6 @@
     }
   }
 
-  window.App = { escapeHtml, money, toast, api, safeNext, loginUrl, me, logout, initials, renderNav, renderAuthArea, relativeTime };
+  window.App = { escapeHtml, money, toast, cardLabel, api, safeNext, loginUrl, me, logout, initials, renderNav, renderAuthArea, relativeTime };
   document.addEventListener('DOMContentLoaded', () => { renderChrome(); renderNav(); void renderAuthArea(); });
 }());

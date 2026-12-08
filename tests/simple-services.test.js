@@ -4,7 +4,6 @@ const { loadService } = require('./helpers');
 const load = dir => loadService(dir).app;
 
 describe.each([
-  ['payment-service'],
   ['notification-service'],
   ['review-service'],
   ['shipping-service'],
@@ -15,30 +14,6 @@ describe.each([
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ status: 'ok', service: dir });
     expect(res.headers['x-powered-by']).toBeUndefined();
-  });
-});
-
-describe('payment-service', () => {
-  const app = load('payment-service');
-
-  test('lists payments', async () => {
-    const res = await request(app).get('/payments');
-    expect(res.status).toBe(200);
-    expect(res.body.length).toBeGreaterThanOrEqual(2);
-  });
-
-  test('gets a payment by id or 404', async () => {
-    expect((await request(app).get('/payments/1')).body).toMatchObject({ id: 1, status: 'paid' });
-    expect((await request(app).get('/payments/999')).status).toBe(404);
-  });
-
-  test('creates a payment or rejects invalid input', async () => {
-    const res = await request(app).post('/payments').send({ orderId: 5, amount: 9.5 });
-    expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ id: 3, orderId: 5, amount: 9.5, status: 'paid' });
-    expect((await request(app).get('/payments/3')).status).toBe(200);
-    expect((await request(app).post('/payments').send({ orderId: 5 })).status).toBe(400);
-    expect((await request(app).post('/payments')).status).toBe(400);
   });
 });
 

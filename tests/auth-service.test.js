@@ -1,8 +1,13 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const { loadService, mockFetch } = require('./helpers');
 
+const LOG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'auth-logs-'));
 const ENV = {
+  LOG_DIR,
   DATABASE_URL: 'postgres://test',
   USER_SERVICE_URL: 'http://user',
   JWT_SECRET: 'test-secret-0123456789abcdef',
@@ -357,5 +362,62 @@ describe('GET /me', () => {
     const res = await request(app).get('/me').set('Cookie', cookie);
     expect(res.status).toBe(401);
     expect(res.body).toEqual({ error: 'account no longer exists' });
+  });
+});
+
+describe('auth.log', () => {
+  const logFile = path.join(LOG_DIR, 'auth.log');
+  const readLog = () => (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8').trim().split('\n').map(l => JSON.parse(l)) : []);
+  beforeEach(() => fs.rmSync(logFile, { force: true }));
+
+  const stubAccount = () => {
+    pool.on('FROM auth_svc.accounts WHERE username = $1', ([l]) => [accountRow({ username: l, password_hash: HASH })]);
+    pool.on('UPDATE auth_svc.accounts SET last_login_at', () => [accountRow()]);
+  };
+
+  test('register, login success and failure, rate limits and logout are logged without secrets', async () => {
+    stubInsertOk();
+    mockFetch([['POST', '/users', async () => ({ status: 201, body: { id: 12 } })]]);
+    const ip = nextIp();
+    await register(GOOD({ username: 'logged_user', password: 'Secret123x' }), ip);
+    stubAccount();
+    const loginReq = (login, password, addr) => request(app).post('/login').set('X-Real-IP', addr).send({ login, password });
+    await loginReq('alice', 'Test12345', ip);
+    const name = nextName();
+    for (let i = 0; i < 5; i++) await loginReq(name, 'Wrong12345', ip);
+    await loginReq(name, 'Wrong12345', ip); // rate limited
+    await request(app).post('/logout').set('X-Real-IP', ip);
+
+    const lines = readLog();
+    expect(lines.every(l => l.service === 'auth-service' && l.time)).toBe(true);
+    expect(lines.find(l => l.event === 'register')).toMatchObject({
+      accountId: 5, userId: 12, username: 'logged_user', fullName: 'Alice Smith', email: 'alice@example.com', role: 'customer', ip,
+    });
+    expect(lines.find(l => l.event === 'login' && l.success)).toMatchObject({ accountId: 5, username: 'alice', email: 'alice@example.com', ip });
+    expect(lines.filter(l => l.event === 'login' && !l.success)).toHaveLength(5);
+    expect(lines.find(l => l.event === 'login' && !l.success)).toMatchObject({ login: name, ip });
+    expect(lines.find(l => l.event === 'rate_limited')).toMatchObject({ action: 'login', login: name, ip });
+    expect(lines.at(-1)).toMatchObject({ event: 'logout', ip });
+    const raw = fs.readFileSync(logFile, 'utf8');
+    expect(raw).not.toContain('Secret123x');
+    expect(raw).not.toContain('Test12345');
+    expect(raw).not.toContain('Wrong12345');
+    expect(raw).not.toContain('$2');
+  });
+
+  test('a failed login for an unknown account is logged', async () => {
+    const ip = nextIp();
+    await request(app).post('/login').set('X-Real-IP', ip).send({ login: 'nobody', password: 'Test12345' });
+    expect(readLog()).toEqual([expect.objectContaining({ event: 'login', login: 'nobody', ip, success: false })]);
+  });
+
+  test('registration rate limit is logged', async () => {
+    stubInsertOk();
+    mockFetch([['POST', '/users', async () => ({ status: 201, body: { id: 1 } })]]);
+    const ip = nextIp();
+    for (let i = 0; i < 10; i++) await register(GOOD({ username: `lim_${i}` }), ip);
+    fs.rmSync(logFile, { force: true });
+    expect((await register(GOOD(), ip)).status).toBe(429);
+    expect(readLog()).toEqual([expect.objectContaining({ event: 'rate_limited', action: 'register', ip })]);
   });
 });

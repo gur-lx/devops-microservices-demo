@@ -176,3 +176,47 @@ describe('startIfMain', () => {
     on.mockRestore();
   });
 });
+describe('appendLog', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const savedDir = process.env.LOG_DIR;
+  let tmp;
+  beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kitlog-')); });
+  afterEach(() => {
+    if (savedDir === undefined) delete process.env.LOG_DIR;
+    else process.env.LOG_DIR = savedDir;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  test('writes one JSON line with time, service and the record, then appends', async () => {
+    process.env.LOG_DIR = tmp;
+    await kit.appendLog('a.log', 'svc', { event: 'one', n: 1 });
+    let lines = fs.readFileSync(path.join(tmp, 'a.log'), 'utf8').split('\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toBe('');
+    const first = JSON.parse(lines[0]);
+    expect(first).toMatchObject({ service: 'svc', event: 'one', n: 1 });
+    expect(new Date(first.time).toISOString()).toBe(first.time);
+    await kit.appendLog('a.log', 'svc', { event: 'two' });
+    lines = fs.readFileSync(path.join(tmp, 'a.log'), 'utf8').trim().split('\n');
+    expect(lines.map(l => JSON.parse(l).event)).toEqual(['one', 'two']);
+  });
+  test('creates the folder when it is missing', async () => {
+    process.env.LOG_DIR = path.join(tmp, 'nested', 'logs');
+    await kit.appendLog('b.log', 'svc', { event: 'x' });
+    expect(fs.existsSync(path.join(tmp, 'nested', 'logs', 'b.log'))).toBe(true);
+  });
+  test('defaults to ./logs in the working directory', async () => {
+    delete process.env.LOG_DIR;
+    jest.spyOn(process, 'cwd').mockReturnValue(tmp);
+    await kit.appendLog('c.log', 'svc', { event: 'x' });
+    expect(fs.existsSync(path.join(tmp, 'logs', 'c.log'))).toBe(true);
+  });
+  test('reports write errors on stderr and resolves', async () => {
+    const err = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const file = path.join(tmp, 'afile');
+    fs.writeFileSync(file, 'x');
+    process.env.LOG_DIR = file;
+    await expect(kit.appendLog('d.log', 'svc', { event: 'x' })).resolves.toBeUndefined();
+    expect(err).toHaveBeenCalledWith('svc: could not write d.log:', expect.any(String));
+  });
+});

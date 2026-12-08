@@ -175,6 +175,15 @@ describe('api-gateway authentication', () => {
     expect(res.body.headers['x-user-role']).toBe('customer');
   });
 
+  test('GET /api/payments/mine needs a session and is proxied with x-user-id', async () => {
+    const anonymous = await request(app).get('/api/payments/mine');
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.body).toEqual({ error: 'sign in required' });
+    const res = await request(app).get('/api/payments/mine').set('Authorization', `Bearer ${sign()}`);
+    expect(res.status).toBe(200);
+    expect(res.body.path).toBe('/payments/mine');
+    expect(res.body.headers['x-user-id']).toBe('42');
+  });
   test('token without uid on a protected route -> 403', async () => {
     const token = jwt.sign({ sub: '7', username: 'guri' }, JWT_SECRET);
     const res = await request(app).get('/api/cart').set('Authorization', `Bearer ${token}`);
