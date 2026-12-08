@@ -122,7 +122,7 @@ async function remove(user) {
   await load();
 }
 
-(async function start() {
+void (async function start() {
   try {
     me = await api('/me');
     document.getElementById('admin-note').textContent = me.isPrimaryAdmin
