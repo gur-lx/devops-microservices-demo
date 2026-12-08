@@ -70,6 +70,10 @@ pipeline {
     options {
         disableConcurrentBuilds()
         timestamps()
+        // The 'Checkout' stage below does the only checkout. Without this, Jenkins runs its
+        // own checkout first; if that fails, the post steps run without a workspace and
+        // every `sh` there fails with "Required context class hudson.FilePath is missing".
+        skipDefaultCheckout(true)
     }
 
     stages {
@@ -78,6 +82,26 @@ pipeline {
             steps {
                 script {
                     timedStage('Checkout') {
+                        // Earlier Terraform runs (container running as root) left root-owned
+                        // files in terraform/.terraform that the jenkins user cannot delete,
+                        // which made the git checkout fail with "Failed to delete workspace".
+                        // Remove them through the Docker socket with a short-lived root container.
+                        // The provider cache is deleted (it can be downloaded again); any Terraform
+                        // state is moved to /var/jenkins_home/terraform-state-backup instead.
+                        sh '''
+                            TF="$WORKSPACE/terraform"
+                            if [ -e "$TF/.terraform" ] || ls "$TF"/terraform.tfstate* >/dev/null 2>&1; then
+                              docker run --rm -v jenkins_home:/var/jenkins_home -e TF="$TF" alpine:3 sh -c '
+                                BACKUP=/var/jenkins_home/terraform-state-backup
+                                mkdir -p "$BACKUP"
+                                for f in "$TF"/terraform.tfstate*; do
+                                  [ -e "$f" ] && mv "$f" "$BACKUP/$(date +%Y%m%d-%H%M%S)-$(basename "$f")"
+                                done
+                                rm -rf "$TF/.terraform" "$TF/.terraform.lock.hcl"
+                                chown -R 1000:1000 "$BACKUP"
+                              '
+                            fi
+                        '''
                         checkout scm
                     }
                 }
