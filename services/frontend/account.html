@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My account &mdash; DevOps Store</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
+</head>
+<body>
+<div class="bg-grid"></div>
+
+<header class="topbar">
+  <a class="brand brand-link" href="/" data-brand="DevOps Store" data-tagline="your profile and order history">DevOps Store</a>
+  <nav class="site-nav" id="site-nav" aria-label="Main"></nav>
+  <div class="topbar-actions" id="auth-area"></div>
+</header>
+
+<main class="account-main" id="account-main" hidden>
+  <section class="panel profile-card">
+    <span class="avatar avatar-lg" id="p-avatar"></span>
+    <div class="profile-info">
+      <h2 id="p-name">Your account</h2>
+      <p class="muted" id="p-username"></p>
+      <dl class="profile-facts">
+        <div><dt>Email</dt><dd id="p-email"></dd></div>
+        <div><dt>Role</dt><dd id="p-role"></dd></div>
+        <div><dt>Member since</dt><dd id="p-since"></dd></div>
+        <div><dt>Last sign-in</dt><dd id="p-last"></dd></div>
+      </dl>
+    </div>
+    <div class="profile-actions">
+      <a class="btn-primary" href="/shop">Go to shop</a>
+      <button class="api-btn" id="p-signout" type="button">Sign out</button>
+    </div>
+  </section>
+
+  <section class="stats-row account-stats">
+    <div class="stat-tile"><span class="stat-value" id="s-orders">0</span><span class="stat-label">orders</span></div>
+    <div class="stat-tile"><span class="stat-value" id="s-items">0</span><span class="stat-label">items bought</span></div>
+    <div class="stat-tile"><span class="stat-value" id="s-spent">$0.00</span><span class="stat-label">total spent</span></div>
+    <div class="stat-tile"><span class="stat-value" id="s-cart">0</span><span class="stat-label">items in cart</span></div>
+  </section>
+
+  <section class="panel">
+    <h2><span class="section-icon">&#129534;</span> Order history</h2>
+    <div id="orders"><div class="empty-state">Loading&hellip;</div></div>
+  </section>
+</main>
+
+<footer id="site-footer"></footer>
+
+<script src="/common.js"></script>
+<script src="/account.js"></script>
+</body>
+</html>

@@ -24,6 +24,9 @@ const itemResponse = (ref) => ({
 const notFound = { description: 'Not found', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } };
 const badRequest = { description: 'Bad request', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } };
 
+const unauthorized = { description: 'Sign in required (no valid session cookie)', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } };
+const secured = { security: [{ sessionCookie: [] }] };
+const jsonBody = ref => ({ required: true, content: { 'application/json': { schema: { $ref: `#/components/schemas/${ref}` } } } });
 const healthPath = (service) => ({
   get: {
     tags: ['health'],
@@ -38,7 +41,7 @@ module.exports = {
     title: 'Microservices Demo API',
     version: '1.0.0',
     description:
-      'Combined API surface for the devops-microservices-demo project. Every route below is proxied by the API Gateway to the matching backend microservice — try any GET request with "Try it out".',
+      'Combined API surface for the devops-microservices-demo project. Every route below is proxied by the API Gateway to the matching backend microservice. Reads are public. Writes and per-user routes (marked with a lock) need a session: call POST /api/auth/login first; the HttpOnly "sid" cookie it sets is then sent automatically.',
   },
   servers: [{ url: '/', description: 'Via the API Gateway (or the frontend at :8090)' }],
   tags: [
@@ -64,9 +67,9 @@ module.exports = {
     '/api/users': {
       get: { tags: ['users'], summary: 'List users', responses: { 200: listResponse('User') } },
       post: {
-        tags: ['users'], summary: 'Create a user',
+        tags: ['users'], summary: 'Create a user', ...secured,
         requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/NewUser' } } } },
-        responses: { 201: itemResponse('User'), 400: badRequest },
+        responses: { 201: itemResponse('User'), 400: badRequest, 401: unauthorized },
       },
     },
     '/api/users/{id}': {
@@ -74,7 +77,17 @@ module.exports = {
     },
 
     '/api/products': {
-      get: { tags: ['products'], summary: 'List products', responses: { 200: listResponse('Product') } },
+      get: {
+        tags: ['products'], summary: 'List products (optionally filtered)',
+        parameters: [
+          { name: 'category', in: 'query', schema: { type: 'string', example: 'Audio' } },
+          { name: 'q', in: 'query', schema: { type: 'string', example: 'usb' }, description: 'matches name or description' },
+        ],
+        responses: { 200: listResponse('Product') },
+      },
+    },
+    '/api/products/categories': {
+      get: { tags: ['products'], summary: 'Categories with product counts', responses: { 200: { description: 'OK' } } },
     },
     '/api/products/{id}': {
       get: { tags: ['products'], summary: 'Get a product by id', parameters: [idParam('product', 1)], responses: { 200: itemResponse('Product'), 404: notFound } },
@@ -83,9 +96,23 @@ module.exports = {
     '/api/orders': {
       get: { tags: ['orders'], summary: 'List orders', responses: { 200: listResponse('Order') } },
       post: {
-        tags: ['orders'], summary: 'Create an order',
+        tags: ['orders'], summary: 'Create a single-line order for the signed-in user', ...secured,
         requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/NewOrder' } } } },
-        responses: { 201: itemResponse('Order'), 400: badRequest },
+        responses: { 201: itemResponse('Order'), 400: badRequest, 401: unauthorized },
+      },
+    },
+    '/api/orders/mine': {
+      get: { tags: ['orders'], summary: "The signed-in user's orders, newest first", ...secured, responses: { 200: listResponse('Order'), 401: unauthorized } },
+    },
+    '/api/orders/checkout': {
+      post: {
+        tags: ['orders'], summary: 'Check out the cart: reserve stock, create orders, clear the cart', ...secured,
+        responses: {
+          201: itemResponse('CheckoutResult'),
+          400: { description: 'Cart is empty' },
+          401: unauthorized,
+          409: { description: 'Not enough stock for one of the items (nothing is reserved)' },
+        },
       },
     },
     '/api/orders/{id}': {
@@ -93,15 +120,22 @@ module.exports = {
     },
 
     '/api/cart': {
-      get: { tags: ['cart'], summary: 'List cart items', responses: { 200: listResponse('CartItem') } },
-      post: {
-        tags: ['cart'], summary: 'Add an item to the cart',
-        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/NewCartItem' } } } },
-        responses: { 201: itemResponse('CartItem'), 400: badRequest },
-      },
+      get: { tags: ['cart'], summary: "The signed-in user's cart", ...secured, responses: { 200: itemResponse('Cart'), 401: unauthorized } },
+      post: { tags: ['cart'], summary: 'Add a product to the cart', ...secured, requestBody: jsonBody('NewCartItem'), responses: { 201: itemResponse('Cart'), 400: badRequest, 401: unauthorized, 404: notFound } },
+      delete: { tags: ['cart'], summary: 'Empty the cart', ...secured, responses: { 200: itemResponse('Cart'), 401: unauthorized } },
     },
-    '/api/cart/{id}': {
-      get: { tags: ['cart'], summary: 'Get a cart item by id', parameters: [idParam('cart item', 1)], responses: { 200: itemResponse('CartItem'), 404: notFound } },
+    '/api/cart/{productId}': {
+      patch: {
+        tags: ['cart'], summary: 'Set the quantity of a cart line (0 removes it)', ...secured,
+        parameters: [{ name: 'productId', in: 'path', required: true, schema: { type: 'integer', example: 1 } }],
+        requestBody: jsonBody('CartQuantity'),
+        responses: { 200: itemResponse('Cart'), 400: badRequest, 401: unauthorized, 404: notFound },
+      },
+      delete: {
+        tags: ['cart'], summary: 'Remove a product from the cart', ...secured,
+        parameters: [{ name: 'productId', in: 'path', required: true, schema: { type: 'integer', example: 1 } }],
+        responses: { 200: itemResponse('Cart'), 401: unauthorized },
+      },
     },
 
     '/api/inventory': {
@@ -143,63 +177,34 @@ module.exports = {
 
     '/api/auth/register': {
       post: {
-        tags: ['auth'], summary: 'Create an account (stored in PostgreSQL) and receive a JWT',
-        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/RegisterRequest' } } } },
+        tags: ['auth'], summary: 'Create an account and start a session (sets the HttpOnly sid cookie)',
+        requestBody: jsonBody('RegisterRequest'),
         responses: {
-          201: { description: 'Created', content: { 'application/json': { schema: { $ref: '#/components/schemas/LoginResponse' } } } },
-          400: badRequest,
-          409: { description: 'Username or email already registered', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          201: itemResponse('AccountResponse'), 400: badRequest,
+          409: { description: 'Username or email already registered' },
+          429: { description: 'Too many registrations from this client' },
         },
       },
     },
     '/api/auth/login': {
       post: {
-        tags: ['auth'], summary: 'Log in with username or email and receive a JWT',
-        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/LoginRequest' } } } },
+        tags: ['auth'], summary: 'Sign in with username or email (sets the HttpOnly sid cookie)',
+        requestBody: jsonBody('LoginRequest'),
         responses: {
-          200: { description: 'OK', content: { 'application/json': { schema: { $ref: '#/components/schemas/LoginResponse' } } } },
+          200: itemResponse('AccountResponse'),
           401: { description: 'Invalid credentials', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
+          429: { description: 'Too many failed attempts; see Retry-After' },
         },
       },
+    },
+    '/api/auth/logout': {
+      post: { tags: ['auth'], summary: 'End the session (clears the cookie)', responses: { 204: { description: 'Signed out' } } },
     },
     '/api/auth/me': {
-      get: {
-        tags: ['auth'], summary: 'Get the signed-in user',
-        security: [{ bearerAuth: [] }],
-        responses: {
-          200: itemResponse('Account'),
-          401: { description: 'Missing, invalid or expired token', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
-        },
-      },
+      get: { tags: ['auth'], summary: 'The signed-in account', ...secured, responses: { 200: itemResponse('Account'), 401: unauthorized } },
     },
-
-    '/api/auth/logout': {
-      post: { tags: ['auth'], summary: 'Sign out (clears the session cookie)', responses: { 204: { description: 'Signed out' } } },
-    },
-    '/api/auth/authorize/{area}': {
-      get: {
-        tags: ['auth'], summary: 'Check page access (used by nginx auth_request)',
-        parameters: [{ name: 'area', in: 'path', required: true, schema: { type: 'string', enum: ['docs', 'admin'] } }],
-        responses: { 204: { description: 'Allowed' }, 401: { description: 'Not signed in' }, 403: { description: 'Signed in but not allowed' } },
-      },
-    },
-    '/api/auth/admin/users': {
-      get: { tags: ['auth'], summary: 'List all users (admins only)', security: [{ bearerAuth: [] }], responses: { 200: listResponse('Account'), 401: { description: 'Not signed in' }, 403: { description: 'Admins only' } } },
-    },
-    '/api/auth/admin/users/{id}': {
-      patch: {
-        tags: ['auth'], summary: "Change a user's role, documentation access or account status (admins only)",
-        description: 'Only the main admin can grant or remove admin rights or change other admins. The main admin account cannot be changed.',
-        security: [{ bearerAuth: [] }],
-        parameters: [idParam('user', 2)],
-        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/AccessChange' } } } },
-        responses: { 200: itemResponse('Account'), 400: badRequest, 403: { description: 'Not allowed' }, 404: notFound },
-      },
-      delete: {
-        tags: ['auth'], summary: 'Delete a user (admins only)', security: [{ bearerAuth: [] }],
-        parameters: [idParam('user', 2)],
-        responses: { 204: { description: 'Deleted' }, 403: { description: 'Not allowed' }, 404: notFound },
-      },
+    '/api/auth/accounts/count': {
+      get: { tags: ['auth'], summary: 'Number of registered accounts', responses: { 200: { description: 'OK' } } },
     },
 
     '/api/shipments': {
@@ -222,7 +227,6 @@ module.exports = {
     },
   },
   components: {
-    securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } },
     schemas: {
       Health: { type: 'object', properties: { status: { type: 'string', example: 'ok' }, service: { type: 'string' } } },
       Error: { type: 'object', properties: { error: { type: 'string' } } },
@@ -230,22 +234,47 @@ module.exports = {
       User: { type: 'object', properties: { id: { type: 'integer' }, name: { type: 'string' } } },
       NewUser: { type: 'object', required: ['name'], properties: { name: { type: 'string', example: 'Charlie' } } },
 
-      Product: { type: 'object', properties: { id: { type: 'integer' }, name: { type: 'string' }, price: { type: 'number' } } },
+      Product: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' }, name: { type: 'string' }, price: { type: 'number' },
+          category: { type: 'string' }, description: { type: 'string' }, icon: { type: 'string' },
+        },
+      },
 
       Order: {
         type: 'object',
-        properties: { id: { type: 'integer' }, userId: { type: 'integer' }, product: { type: 'string' }, quantity: { type: 'integer' }, status: { type: 'string' } },
+        properties: {
+          id: { type: 'integer' }, userId: { type: 'integer' }, product: { type: 'string' }, quantity: { type: 'integer' },
+          status: { type: 'string' }, unitPrice: { type: 'number', nullable: true }, checkoutRef: { type: 'string', nullable: true },
+          createdAt: { type: 'string', format: 'date-time' },
+        },
       },
       NewOrder: {
-        type: 'object', required: ['userId', 'product', 'quantity'],
-        properties: { userId: { type: 'integer', example: 1 }, product: { type: 'string', example: 'Keyboard' }, quantity: { type: 'integer', example: 1 } },
+        type: 'object', required: ['product', 'quantity'],
+        properties: { product: { type: 'string', example: 'Keyboard' }, quantity: { type: 'integer', example: 1 } },
+      },
+      CheckoutResult: {
+        type: 'object',
+        properties: { checkoutRef: { type: 'string' }, total: { type: 'number' }, orders: { type: 'array', items: { $ref: '#/components/schemas/Order' } } },
       },
 
-      CartItem: { type: 'object', properties: { id: { type: 'integer' }, userId: { type: 'integer' }, product: { type: 'string' }, quantity: { type: 'integer' } } },
-      NewCartItem: {
-        type: 'object', required: ['userId', 'product', 'quantity'],
-        properties: { userId: { type: 'integer', example: 1 }, product: { type: 'string', example: 'Mouse' }, quantity: { type: 'integer', example: 1 } },
+      CartLine: {
+        type: 'object',
+        properties: {
+          productId: { type: 'integer' }, name: { type: 'string' }, icon: { type: 'string' }, category: { type: 'string' },
+          price: { type: 'number' }, quantity: { type: 'integer' }, lineTotal: { type: 'number' },
+        },
       },
+      Cart: {
+        type: 'object',
+        properties: { items: { type: 'array', items: { $ref: '#/components/schemas/CartLine' } }, count: { type: 'integer' }, subtotal: { type: 'number' } },
+      },
+      NewCartItem: {
+        type: 'object', required: ['productId'],
+        properties: { productId: { type: 'integer', example: 2 }, quantity: { type: 'integer', example: 1, minimum: 1, maximum: 20 } },
+      },
+      CartQuantity: { type: 'object', required: ['quantity'], properties: { quantity: { type: 'integer', example: 3, minimum: 0, maximum: 20 } } },
 
       InventoryItem: { type: 'object', properties: { id: { type: 'integer' }, product: { type: 'string' }, stock: { type: 'integer' } } },
 
@@ -261,11 +290,27 @@ module.exports = {
         properties: { productId: { type: 'integer', example: 1 }, rating: { type: 'integer', example: 5 }, comment: { type: 'string', example: 'Great keyboard' } },
       },
 
-      RegisterRequest: { type: 'object', required: ['username', 'email', 'password'], properties: { username: { type: 'string', example: 'demo_user' }, email: { type: 'string', example: 'demo@example.com' }, password: { type: 'string', format: 'password', minLength: 8 } } },
-      LoginRequest: { type: 'object', required: ['username', 'password'], properties: { username: { type: 'string', description: 'username or email', example: 'demo_user' }, password: { type: 'string', format: 'password' } } },
-      Account: { type: 'object', properties: { id: { type: 'integer' }, username: { type: 'string' }, email: { type: 'string' }, role: { type: 'string', enum: ['user', 'admin'] }, isPrimaryAdmin: { type: 'boolean' }, canViewDocs: { type: 'boolean' }, isActive: { type: 'boolean' }, createdAt: { type: 'string', format: 'date-time' }, lastLoginAt: { type: 'string', format: 'date-time', nullable: true } } },
-      AccessChange: { type: 'object', properties: { role: { type: 'string', enum: ['user', 'admin'] }, canViewDocs: { type: 'boolean' }, isActive: { type: 'boolean' } } },
-      LoginResponse: { type: 'object', properties: { token: { type: 'string', description: 'JWT, send as Authorization: Bearer <token>' }, user: { $ref: '#/components/schemas/Account' } } },
+      RegisterRequest: {
+        type: 'object', required: ['username', 'email', 'password'],
+        properties: {
+          fullName: { type: 'string', example: 'Demo User' },
+          username: { type: 'string', example: 'demo_user', pattern: '^[a-z0-9_.-]{3,30}$' },
+          email: { type: 'string', format: 'email', example: 'demo@example.com' },
+          password: { type: 'string', format: 'password', minLength: 8, maxLength: 72, example: 'Demo12345' },
+        },
+      },
+      LoginRequest: {
+        type: 'object', required: ['login', 'password'],
+        properties: { login: { type: 'string', example: 'demo_user', description: 'username or email' }, password: { type: 'string', format: 'password', example: 'Demo12345' } },
+      },
+      Account: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' }, userId: { type: 'integer' }, username: { type: 'string' }, fullName: { type: 'string', nullable: true },
+          email: { type: 'string' }, role: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' }, lastLoginAt: { type: 'string', format: 'date-time' },
+        },
+      },
+      AccountResponse: { type: 'object', properties: { account: { $ref: '#/components/schemas/Account' } } },
 
       Shipment: { type: 'object', properties: { id: { type: 'integer' }, orderId: { type: 'integer' }, carrier: { type: 'string' }, status: { type: 'string' } } },
 
@@ -273,8 +318,15 @@ module.exports = {
 
       Stats: {
         type: 'object',
-        properties: { totalUsers: { type: 'integer' }, totalOrders: { type: 'integer' }, totalRevenue: { type: 'number' }, uptimeSeconds: { type: 'integer' } },
+        properties: {
+          totalUsers: { type: 'integer' }, registeredAccounts: { type: 'integer' }, totalOrders: { type: 'integer' },
+          totalProducts: { type: 'integer' }, totalRevenue: { type: 'number' }, uptimeSeconds: { type: 'integer' },
+          sources: { type: 'object', additionalProperties: { type: 'string', enum: ['up', 'down'] } },
+        },
       },
+    },
+    securitySchemes: {
+      sessionCookie: { type: 'apiKey', in: 'cookie', name: 'sid', description: 'HttpOnly session cookie set by /api/auth/login' },
     },
   },
 };

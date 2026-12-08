@@ -1,0 +1,249 @@
+// =============================================================================
+// Jenkinsfile.ansible  --  SECOND, SEPARATE CI/CD pipeline.
+//
+// This is NOT the main Jenkinsfile. The main one SSHes into a single host and
+// runs `docker compose up` itself. THIS pipeline is the multi-server (same
+// region) variant: it builds + pushes images exactly the same way, then hands
+// the DEPLOY off to Ansible, which rolls the identical stack onto EVERY host
+// in the [deploy_server] inventory group (ansible/playbook-deploy-app.yml).
+//
+// Wire it up as its own Jenkins Pipeline job with Script Path:
+//   Jenkinsfile.ansible
+// (leave the existing job pointing at `Jenkinsfile` untouched).
+//
+// Prerequisites on the Jenkins node / container:
+//   - docker (build + push)                 -- already there for the main job
+//   - ansible / ansible-playbook on PATH    -- `pip install ansible` or apt
+//   - the control node's existing inventory reachable at INVENTORY_PATH, with
+//     the [deploy_server] group filled in (see ansible/inventory.example.ini)
+//   - Jenkins credentials:
+//       * dockerhub-credentials      (username/password)  -- reused from main
+//       * deploy-server-ssh-key      (SSH private key)     -- reused from main
+//       * google-chat-webhook        (secret text)         -- optional notify
+// =============================================================================
+
+import groovy.transform.Field
+
+// Same Google Chat notifier as the main pipeline. Never fails the build if the
+// webhook is down -- a notification problem shouldn't fail a good deploy.
+def notifyGoogleChat(String message) {
+    withCredentials([string(credentialsId: 'google-chat-webhook', variable: 'CHAT_WEBHOOK')]) {
+        sh """
+            echo "Posting to Google Chat..."
+            curl -s -w '\\nHTTP status: %{http_code}\\n' -X POST -H 'Content-Type: application/json; charset=UTF-8' \
+              -d '{"text": "${message}"}' \
+              "\$CHAT_WEBHOOK" || true
+        """
+    }
+}
+
+// @Field so timedStage can mutate it from inside a called function under
+// Jenkins' CPS sandbox (a plain top-level def would be a script-local, not a
+// real field). See the long note in the main Jenkinsfile for the gory details.
+@Field def stageDurations = [:]
+
+// Date-based timing (not System.* / nanoTime) to avoid the script-security
+// approval the main pipeline hit. Every stage goes through here.
+def timedStage(String name, Closure body) {
+    def started = new Date().time
+    try {
+        body()
+    } finally {
+        stageDurations[name] = String.format('%.1fs', (new Date().time - started) / 1000.0)
+    }
+}
+
+pipeline {
+    agent any
+
+    parameters {
+        string(
+            name: 'DEPLOY_LIMIT',
+            defaultValue: '',
+            trim: true,
+            description: 'Optional ansible --limit pattern to deploy to a subset of the [deploy_server] group (e.g. "deploy-1" or "deploy-1,deploy-2"). Empty = all hosts in the group.'
+        )
+        booleanParam(
+            name: 'SKIP_SONARQUBE',
+            defaultValue: false,
+            description: 'Skip SonarQube analysis + quality gate (faster deploy-only runs).'
+        )
+    }
+
+    environment {
+        REGISTRY        = 'docker.io/gurlx'
+        IMAGE_TAG       = "${env.BUILD_NUMBER}"
+        SERVICES        = 'frontend api-gateway user-service product-service order-service cart-service inventory-service payment-service notification-service review-service auth-service shipping-service search-service analytics-service'
+
+        // Ansible drives the multi-server deploy. Point this at the control
+        // node's real inventory (the one with your filled-in [deploy_server]).
+        ANSIBLE_DIR     = 'ansible'
+        INVENTORY_PATH  = 'ansible/inventory.ini'
+        DEPLOY_PLAYBOOK = 'playbook-deploy-app.yml'
+
+        // Passed through to each host's .env (templates/env.j2) so the prod
+        // compose file's nginx-proxy + acme-companion can issue TLS certs.
+        DOMAIN            = 'learning.run.place'
+        LETSENCRYPT_EMAIL = 'gurpiyar656@gmail.com'
+
+        // Don't let ssh host-key prompts hang a non-interactive deploy.
+        ANSIBLE_HOST_KEY_CHECKING = 'False'
+    }
+
+    options {
+        disableConcurrentBuilds()
+        timestamps()
+    }
+
+    stages {
+
+        stage('Checkout') {
+            steps {
+                script {
+                    timedStage('Checkout') {
+                        checkout scm
+                    }
+                }
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            when { expression { !params.SKIP_SONARQUBE } }
+            steps {
+                script {
+                    timedStage('SonarQube Analysis') {
+                        def scannerHome = tool 'SonarScanner'
+                        withSonarQubeEnv('SonarQube') {
+                            withEnv(["SONAR_SCANNER_OPTS=-Xmx1024m"]) {
+                                sh """
+                                    ${scannerHome}/bin/sonar-scanner \
+                                      -Dsonar.projectKey=devops-microservices-demo \
+                                      -Dsonar.projectName='DevOps Microservices Demo' \
+                                      -Dsonar.projectVersion=${IMAGE_TAG} \
+                                      -Dsonar.sources=services \
+                                      -Dsonar.exclusions=**/node_modules/**,**/package-lock.json
+                                """
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            when { expression { !params.SKIP_SONARQUBE } }
+            steps {
+                script {
+                    timedStage('Quality Gate') {
+                        timeout(time: 5, unit: 'MINUTES') {
+                            waitForQualityGate abortPipeline: true
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Build images') {
+            steps {
+                script {
+                    timedStage('Build images') {
+                        SERVICES.split(' ').each { svc ->
+                            // Context is ./services so images can include the shared helpers in services/shared.
+                            sh "docker build -f ./services/${svc}/Dockerfile -t ${REGISTRY}/${svc}:${IMAGE_TAG} -t ${REGISTRY}/${svc}:latest ./services"
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Push images') {
+            steps {
+                script {
+                    timedStage('Push images') {
+                        withCredentials([usernamePassword(
+                            credentialsId: 'dockerhub-credentials',
+                            usernameVariable: 'DOCKER_USER',
+                            passwordVariable: 'DOCKER_PASS'
+                        )]) {
+                            sh 'echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin'
+                            SERVICES.split(' ').each { svc ->
+                                sh "docker push ${REGISTRY}/${svc}:${IMAGE_TAG}"
+                                sh "docker push ${REGISTRY}/${svc}:latest"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // The multi-server part. Instead of SSHing into one host and running
+        // compose inline (what the main Jenkinsfile does), we run an Ansible
+        // playbook that targets the ENTIRE [deploy_server] group and rolls the
+        // stack one host at a time (serial: 1 in the playbook).
+        stage('Deploy to all servers (Ansible)') {
+            steps {
+                script {
+                    timedStage('Deploy to all servers (Ansible)') {
+                        def deployLimit = params.DEPLOY_LIMIT?.trim() ?: ''
+                        if (!(deployLimit ==~ /[A-Za-z0-9_.,:*-]*/)) {
+                            error('DEPLOY_LIMIT may only contain host names, commas and * patterns.')
+                        }
+
+                        // SSH key to reach the deploy hosts (reused from the
+                        // main pipeline). Docker Hub creds let each host
+                        // `docker login` before pulling private images; passed
+                        // to the playbook as extra-vars (no_log'd in the play).
+                        sshagent(credentials: ['deploy-server-ssh-key']) {
+                            withCredentials([
+                                usernamePassword(credentialsId: 'dockerhub-credentials', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS'),
+                                string(credentialsId: 'postgres-password', variable: 'POSTGRES_PASSWORD'),
+                                string(credentialsId: 'jwt-secret', variable: 'JWT_SECRET'),
+                            ]) {
+                                // Secrets go to the playbook through a 0600 vars file (-e @file),
+                                // not as command-line arguments that would show up in `ps`.
+                                withEnv(["DEPLOY_LIMIT=${deployLimit}"]) {
+                                sh '''
+                                    set -eu
+                                    umask 077
+                                    SECRETS_FILE="$WORKSPACE/deploy-secrets.json"
+                                    trap 'rm -f "$SECRETS_FILE"' EXIT
+                                    python3 -c 'import json, os; print(json.dumps({k.lower(): os.environ[k] for k in ("POSTGRES_PASSWORD", "JWT_SECRET")} | {"registry_username": os.environ["DOCKER_USER"], "registry_password": os.environ["DOCKER_PASS"]}))' > "$SECRETS_FILE"
+                                    cd "$ANSIBLE_DIR"
+                                    ansible-playbook "$DEPLOY_PLAYBOOK" \
+                                      -i "$WORKSPACE/$INVENTORY_PATH" \
+                                      ${DEPLOY_LIMIT:+--limit "$DEPLOY_LIMIT"} \
+                                      -e image_tag="$IMAGE_TAG" \
+                                      -e registry="$REGISTRY" \
+                                      -e domain="$DOMAIN" \
+                                      -e letsencrypt_email="$LETSENCRYPT_EMAIL" \
+                                      -e @"$SECRETS_FILE"
+                                '''
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            script {
+                def target = params.DEPLOY_LIMIT?.trim() ? params.DEPLOY_LIMIT.trim() : 'all deploy_server hosts'
+                echo "Deployed build ${IMAGE_TAG} to ${target}. Stage durations: ${stageDurations}"
+                notifyGoogleChat("""✅ *${JOB_NAME}* (Ansible) build #${BUILD_NUMBER} succeeded.
+Rolled ${REGISTRY}:${IMAGE_TAG} to: ${target}
+Stage durations: ${stageDurations}
+<${BUILD_URL}|View build>""")
+            }
+        }
+        failure {
+            echo "Ansible deploy pipeline failed - some or all servers may not have the new build."
+            notifyGoogleChat("❌ *${JOB_NAME}* (Ansible) build #${BUILD_NUMBER} failed. <${BUILD_URL}console|View console log>")
+        }
+        always {
+            sh 'docker logout || true'
+        }
+    }
+}

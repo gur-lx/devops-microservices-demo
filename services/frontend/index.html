@@ -4,21 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Microservices DevOps Dashboard</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
-<script>
-  (function () {
-    try {
-      if (localStorage.getItem('dashboard-theme') === 'light') {
-        document.documentElement.dataset.theme = 'light';
-      }
-    } catch (error) {
-      // The dashboard still defaults to dark mode when storage is unavailable.
-    }
-  }());
-</script>
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
 </head>
 <body>
 
@@ -32,8 +19,8 @@
       <p class="tagline">CI/CD Training Project &mdash; Jenkins &middot; SonarQube &middot; Docker &middot; Microservices &middot; Prometheus/Grafana</p>
     </div>
   </div>
+  <nav class="site-nav" id="site-nav" aria-label="Main"></nav>
   <div class="topbar-actions">
-    <div class="session-slot" id="session-slot"></div>
     <a class="pipeline-chip pipeline-chip-link" href="/docs">
       <span class="section-icon">&#128214;</span> Documentation
     </a>
@@ -47,6 +34,7 @@
     <div class="pipeline-chip">
       <span class="dot dot-live"></span> Live cluster view
     </div>
+    <div class="topbar-actions" id="auth-area"></div>
   </div>
 </header>
 
@@ -300,12 +288,12 @@
       <button class="api-btn" data-method="GET" data-path="/gateway-health" data-target="api-gateway" data-target-port=":8080" data-skip-gateway-hop="true">GET /gateway-health</button>
 
       <form id="add-user-form" class="inline-form">
-        <input id="new-user-name" type="text" placeholder="new user name&hellip;" maxlength="40" required />
+        <input id="new-user-name" type="text" aria-label="New user name" placeholder="new user name&hellip;" maxlength="40" required />
         <button type="submit" class="api-btn api-btn-accent">POST /api/users</button>
       </form>
 
       <form id="add-order-form" class="inline-form">
-        <input id="new-order-product" type="text" placeholder="new order product&hellip;" maxlength="40" required />
+        <input id="new-order-product" type="text" aria-label="Product for the new order" placeholder="new order product&hellip;" maxlength="40" required />
         <button type="submit" class="api-btn api-btn-accent">POST /api/orders</button>
       </form>
     </div>
@@ -350,12 +338,17 @@
   </section>
 
   <section class="panel stats-panel">
-    <h2><span class="section-icon">&#128200;</span> Platform Analytics</h2>
+    <h2><span class="section-icon">&#128200;</span> Platform Analytics <span class="pill pill-live" id="stats-updated">live</span></h2>
     <div class="stats-row" id="stats-row">
       <div class="stat-tile"><span class="stat-value" id="stat-users">&mdash;</span><span class="stat-label">total users</span></div>
+      <div class="stat-tile"><span class="stat-value" id="stat-accounts">&mdash;</span><span class="stat-label">registered accounts</span></div>
       <div class="stat-tile"><span class="stat-value" id="stat-orders">&mdash;</span><span class="stat-label">total orders</span></div>
+      <div class="stat-tile"><span class="stat-value" id="stat-products">&mdash;</span><span class="stat-label">products</span></div>
       <div class="stat-tile"><span class="stat-value" id="stat-revenue">&mdash;</span><span class="stat-label">total revenue</span></div>
       <div class="stat-tile"><span class="stat-value" id="stat-uptime">&mdash;</span><span class="stat-label">analytics uptime</span></div>
+    </div>
+    <p class="stats-note" id="stats-note">Computed live by analytics-service from user, order, product and auth services.</p>
+    <div class="stats-sources" id="stats-sources">
     </div>
   </section>
 
@@ -364,6 +357,8 @@
     <div class="badge-row">
       <span class="badge">Node.js</span>
       <span class="badge">Express</span>
+      <span class="badge">PostgreSQL</span>
+      <span class="badge">JWT + bcrypt</span>
       <span class="badge">Docker</span>
       <span class="badge">Docker Compose</span>
       <span class="badge">Jenkins</span>
@@ -379,6 +374,7 @@
       <span class="badge">Microservices</span>
       <span class="badge">API Gateway</span>
       <span class="badge">14 Services</span>
+      <span class="badge">HttpOnly session cookie</span>
       <span class="badge">Swagger / OpenAPI 3</span>
     </div>
   </section>
@@ -387,10 +383,11 @@
 
 <footer>
   <p>College DevOps Training Project &mdash; CI/CD pipeline: <code>git push</code> &rarr; Jenkins build &rarr; SonarQube quality gate &rarr; Docker Hub &rarr; Docker Compose deploy &rarr; Prometheus/Loki/Grafana</p>
-  <p class="footer-author">Built by Gurpiyar Singh</p>
+  <p class="footer-author">Built by Gurpiyar Singh &middot; URN 2302529 &middot; DevOps Intern at AppSmartz, Mohali</p>
 </footer>
 
-<script src="app.js"></script>
-<script src="session.js"></script>
+<div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+<script src="/common.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>

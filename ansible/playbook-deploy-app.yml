@@ -1,0 +1,90 @@
+---
+# Recurring application deploy — the "CD" half, driven by Ansible.
+#
+# This is DIFFERENT from playbook-deploy-server.yml:
+#   - playbook-deploy-server.yml is one-time PROVISIONING (install Docker,
+#     create the deploy user, authorize the SSH key). You run it once per host.
+#   - THIS playbook is the repeatable DEPLOY: ship the current compose file +
+#     .env to every deploy host and roll the stack to the newly-pushed images.
+#
+# Multi-server, same region: it runs against EVERY host in the [deploy_server]
+# inventory group, so the identical full stack lands on each server. Add more
+# hosts to that group (see inventory.example.ini) and they all get the deploy.
+#
+# Called by Jenkinsfile.ansible after images are built + pushed. The image tag
+# to roll out is passed in as `image_tag` (defaults to the vars.yml value):
+#   ansible-playbook playbook-deploy-app.yml -e image_tag=42
+#
+# serial: 1 => rolling deploy, one host at a time, so a bad image doesn't take
+# down every server in the region simultaneously.
+- hosts: deploy_server
+  become: true
+  serial: 1
+  vars_files:
+    - vars.yml
+
+  tasks:
+    - name: Ensure the app deploy directory exists
+      file:
+        path: "{{ deploy_path }}"
+        state: directory
+        owner: "{{ deploy_user }}"
+        group: "{{ deploy_user }}"
+        mode: "0755"
+
+    - name: Ship the production docker-compose file
+      copy:
+        src: ../docker-compose.prod.yml
+        dest: "{{ deploy_path }}/docker-compose.yml"
+        owner: "{{ deploy_user }}"
+        group: "{{ deploy_user }}"
+        mode: "0644"
+
+    - name: Write .env for docker compose (registry, tag, domain and secrets)
+      # Contains POSTGRES_PASSWORD and JWT_SECRET: keep them out of Ansible output.
+      no_log: true
+      template:
+        src: templates/env.j2
+        dest: "{{ deploy_path }}/.env"
+        owner: "{{ deploy_user }}"
+        group: "{{ deploy_user }}"
+        mode: "0600"
+
+    - name: Log in to the container registry (only if creds were provided)
+      # Jenkins passes registry_username / registry_password via -e. When
+      # deploying from public images you can omit them and this is skipped.
+      command: >
+        docker login {{ registry_host | default('docker.io') }}
+        -u {{ registry_username }} -p {{ registry_password }}
+      no_log: true
+      when:
+        - registry_username is defined
+        - registry_password is defined
+        - registry_username | length > 0
+
+    - name: Pull the newly-pushed images for this release
+      command: docker compose pull
+      args:
+        chdir: "{{ deploy_path }}"
+
+    - name: Roll the stack to the new images
+      command: docker compose up -d --remove-orphans
+      args:
+        chdir: "{{ deploy_path }}"
+
+    - name: Prune dangling images to reclaim disk
+      command: docker image prune -f
+      changed_when: false
+
+    - name: Show running containers on this host
+      command: docker compose ps
+      args:
+        chdir: "{{ deploy_path }}"
+      register: compose_ps
+      changed_when: false
+
+    - name: Report deploy result for this host
+      debug:
+        msg: >-
+          Deployed {{ registry }}:{{ image_tag }} to {{ inventory_hostname }}.
+          {{ compose_ps.stdout_lines | default([]) | length }} compose lines.

@@ -16,3 +16,7 @@ terraform/.terraform.lock.hcl
 *.out
 *.toc
 *.synctex.gz
+
+# Temporary files written by the Jenkins deploy stages
+deploy.env
+deploy-secrets.json

@@ -3,81 +3,59 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Sign in · Microservices DevOps Dashboard</title>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="login.css">
-<script src="theme-init.js"></script>
+<title>Sign in &mdash; DevOps Store</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
 </head>
-<body>
-
+<body class="auth-page">
 <div class="bg-grid"></div>
 
 <header class="topbar">
-  <a class="brand brand-link" href="/">
-    <span class="brand-mark">&lt;/&gt;</span>
-    <div>
-      <h1>Microservices DevOps Dashboard</h1>
-      <p class="tagline">User portal &mdash; auth-service &middot; PostgreSQL &middot; JWT</p>
-    </div>
-  </a>
-  <div class="topbar-actions">
-    <div class="session-slot" id="session-slot"></div>
-    <a class="pipeline-chip pipeline-chip-link" href="/">&larr; Dashboard</a>
-  </div>
+  <a class="brand brand-link" href="/" data-brand="DevOps Store" data-tagline="cloud-native microservices demo">DevOps Store</a>
+  <nav class="site-nav" id="site-nav" aria-label="Main"></nav>
 </header>
 
 <main class="auth-main">
+  <div class="auth-shell">
+    <aside class="auth-aside">
+      <h2>Welcome back</h2>
+      <p>Sign in to read the project documentation and the API reference, and to use the shop.</p>
+      <ul class="auth-points">
+        <li><span>&#128214;</span> Project documentation and Swagger API docs</li>
+        <li><span>&#128274;</span> Session in a secure HttpOnly cookie</li>
+        <li><span>&#128737;</span> Passwords stored only as bcrypt hashes</li>
+        <li><span>&#9889;</span> Verified once at the API gateway</li>
+      </ul>
+      <p class="auth-aside-foot">auth-service &middot; PostgreSQL &middot; JWT</p>
+    </aside>
 
-  <section class="panel auth-card" id="auth-forms">
-    <div class="auth-tabs" role="tablist">
-      <button class="auth-tab is-active" id="tab-login" type="button" role="tab" aria-selected="true" aria-controls="login-form">Sign in</button>
-      <button class="auth-tab" id="tab-register" type="button" role="tab" aria-selected="false" aria-controls="register-form">Create account</button>
-    </div>
-
-    <form id="login-form" class="auth-form" novalidate>
-      <label for="login-username">Username or email</label>
-      <input id="login-username" name="username" autocomplete="username" required>
-      <label for="login-password">Password</label>
-      <input id="login-password" name="password" type="password" autocomplete="current-password" required>
-      <button class="api-btn api-btn-accent auth-submit" type="submit">Sign in</button>
-    </form>
-
-    <form id="register-form" class="auth-form" novalidate hidden>
-      <label for="reg-username">Username</label>
-      <input id="reg-username" name="username" autocomplete="username" minlength="3" maxlength="32" required>
-      <span class="auth-hint">3&ndash;32 letters, digits, <code>_ . -</code></span>
-      <label for="reg-email">Email</label>
-      <input id="reg-email" name="email" type="email" autocomplete="email" required>
-      <label for="reg-password">Password</label>
-      <input id="reg-password" name="password" type="password" autocomplete="new-password" minlength="8" required>
-      <span class="auth-hint">At least 8 characters</span>
-      <button class="api-btn api-btn-accent auth-submit" type="submit">Create account</button>
-    </form>
-
-    <p class="auth-message" id="auth-message" role="status" aria-live="polite"></p>
-  </section>
-
-  <section class="panel auth-card" id="profile" hidden>
-    <h2><span class="dot dot-ok"></span> Signed in as&nbsp;<span id="p-title"></span></h2>
-    <dl class="profile-list">
-      <div><dt>Username</dt><dd id="p-username"></dd></div>
-      <div><dt>Email</dt><dd id="p-email"></dd></div>
-      <div><dt>Role</dt><dd id="p-role"></dd></div>
-      <div><dt>Documentation</dt><dd id="p-docs"></dd></div>
-      <div><dt>Member since</dt><dd id="p-created"></dd></div>
-      <div><dt>Last sign-in</dt><dd id="p-last"></dd></div>
-    </dl>
-    <div class="profile-actions">
-      <a class="api-btn api-btn-accent" id="go-docs" href="/docs" hidden>Open documentation</a>
-      <a class="api-btn api-btn-accent" id="go-admin" href="/admin" hidden>Access management</a>
-      <button class="api-btn" id="logout" type="button">Sign out</button>
-    </div>
-  </section>
-
+    <section class="auth-panel">
+      <form id="login-form" class="auth-form" novalidate>
+        <h2>Sign in</h2>
+        <p class="auth-sub">Use your username or email address.</p>
+        <div class="auth-banner" id="auth-banner" hidden></div>
+        <label class="field">
+          <span>Username or email</span>
+          <input name="login" type="text" autocomplete="username" maxlength="254" required>
+        </label>
+        <label class="field">
+          <span class="field-row">Password</span>
+          <span class="password-wrap">
+            <input name="password" type="password" autocomplete="current-password" maxlength="72" required>
+            <button class="pw-toggle" type="button" aria-label="Show password">show</button>
+          </span>
+        </label>
+        <button class="btn-primary auth-submit" type="submit">Sign in</button>
+        <p class="auth-msg" role="alert" aria-live="polite"></p>
+        <p class="auth-switch">New here? <a href="/register" id="switch-link">Create an account</a></p>
+      </form>
+    </section>
+  </div>
 </main>
 
-<script src="portal.js"></script>
-<script src="login.js"></script>
-<script src="session.js"></script>
+<footer id="site-footer"></footer>
+
+<script src="/common.js"></script>
+<script src="/login.js"></script>
 </body>
 </html>

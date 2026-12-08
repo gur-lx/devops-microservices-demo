@@ -1,25 +1,76 @@
 const express = require('express');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const swaggerUi = require('swagger-ui-express');
+const jwt = require('jsonwebtoken');
 const openapiSpec = require('./openapi');
+const { requiredEnv } = require('./service-kit');
+
 
 const app = express();
+app.disable('x-powered-by');
 const PORT = process.env.PORT || 8080;
 
 const SERVICES = {
-  'user-service': { url: process.env.USER_SERVICE_URL || 'http://user-service:3001', apiPath: '/api/users', targetPath: '/users' },
-  'product-service': { url: process.env.PRODUCT_SERVICE_URL || 'http://product-service:3002', apiPath: '/api/products', targetPath: '/products' },
-  'order-service': { url: process.env.ORDER_SERVICE_URL || 'http://order-service:3003', apiPath: '/api/orders', targetPath: '/orders' },
-  'cart-service': { url: process.env.CART_SERVICE_URL || 'http://cart-service:3004', apiPath: '/api/cart', targetPath: '/cart' },
-  'inventory-service': { url: process.env.INVENTORY_SERVICE_URL || 'http://inventory-service:3005', apiPath: '/api/inventory', targetPath: '/inventory' },
-  'payment-service': { url: process.env.PAYMENT_SERVICE_URL || 'http://payment-service:3006', apiPath: '/api/payments', targetPath: '/payments' },
-  'notification-service': { url: process.env.NOTIFICATION_SERVICE_URL || 'http://notification-service:3007', apiPath: '/api/notifications', targetPath: '/notifications' },
-  'review-service': { url: process.env.REVIEW_SERVICE_URL || 'http://review-service:3008', apiPath: '/api/reviews', targetPath: '/reviews' },
-  'auth-service': { url: process.env.AUTH_SERVICE_URL || 'http://auth-service:3009', apiPath: '/api/auth', targetPath: '' },
-  'shipping-service': { url: process.env.SHIPPING_SERVICE_URL || 'http://shipping-service:3010', apiPath: '/api/shipments', targetPath: '/shipments' },
-  'search-service': { url: process.env.SEARCH_SERVICE_URL || 'http://search-service:3011', apiPath: '/api/search', targetPath: '/search' },
-  'analytics-service': { url: process.env.ANALYTICS_SERVICE_URL || 'http://analytics-service:3012', apiPath: '/api/stats', targetPath: '/stats' },
+  'user-service': { url: requiredEnv('USER_SERVICE_URL'), apiPath: '/api/users', targetPath: '/users' },
+  'product-service': { url: requiredEnv('PRODUCT_SERVICE_URL'), apiPath: '/api/products', targetPath: '/products' },
+  'order-service': { url: requiredEnv('ORDER_SERVICE_URL'), apiPath: '/api/orders', targetPath: '/orders' },
+  'cart-service': { url: requiredEnv('CART_SERVICE_URL'), apiPath: '/api/cart', targetPath: '/cart' },
+  'inventory-service': { url: requiredEnv('INVENTORY_SERVICE_URL'), apiPath: '/api/inventory', targetPath: '/inventory' },
+  'payment-service': { url: requiredEnv('PAYMENT_SERVICE_URL'), apiPath: '/api/payments', targetPath: '/payments' },
+  'notification-service': { url: requiredEnv('NOTIFICATION_SERVICE_URL'), apiPath: '/api/notifications', targetPath: '/notifications' },
+  'review-service': { url: requiredEnv('REVIEW_SERVICE_URL'), apiPath: '/api/reviews', targetPath: '/reviews' },
+  'auth-service': { url: requiredEnv('AUTH_SERVICE_URL'), apiPath: '/api/auth', targetPath: '' },
+  'shipping-service': { url: requiredEnv('SHIPPING_SERVICE_URL'), apiPath: '/api/shipments', targetPath: '/shipments' },
+  'search-service': { url: requiredEnv('SEARCH_SERVICE_URL'), apiPath: '/api/search', targetPath: '/search' },
+  'analytics-service': { url: requiredEnv('ANALYTICS_SERVICE_URL'), apiPath: '/api/stats', targetPath: '/stats' },
 };
+
+// ---------- Authentication ----------
+// auth-service signs a JWT and stores it in the HttpOnly "sid" cookie. The gateway verifies it
+// once here and forwards the caller's identity to the services as X-User-* headers. Those headers
+// are always removed from the incoming request first, so a client can never forge them.
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || JWT_SECRET.length < 16) {
+  console.error('JWT_SECRET must be set (at least 16 characters)');
+  process.exit(1);
+}
+const IDENTITY_HEADERS = ['x-user-id', 'x-account-id', 'x-username', 'x-user-role'];
+
+function readToken(req) {
+  const auth = String(req.headers.authorization || '');
+  if (auth.startsWith('Bearer ')) return auth.slice(7);
+  const pair = String(req.headers.cookie || '').split(';').map(c => c.trim()).find(c => c.startsWith('sid='));
+  return pair ? decodeURIComponent(pair.slice(4)) : null;
+}
+
+// Routes that need a signed-in user. Reads stay public so the dashboard works for visitors;
+// every write and every per-user resource requires a session.
+function requiresAuth(req) {
+  const path = req.path;
+  if (!path.startsWith('/api/') || path.startsWith('/api/auth/') || path.startsWith('/api/health/')) return false;
+  if (req.method !== 'GET' && req.method !== 'HEAD') return true;
+  return path === '/api/cart' || path.startsWith('/api/cart/') || path === '/api/orders/mine';
+}
+
+app.use((req, res, next) => {
+  IDENTITY_HEADERS.forEach(h => delete req.headers[h]);
+  const token = readToken(req);
+  if (token) {
+    try {
+      const claims = jwt.verify(token, JWT_SECRET);
+      if (claims.uid) req.headers['x-user-id'] = String(claims.uid);
+      req.headers['x-account-id'] = String(claims.sub);
+      req.headers['x-username'] = String(claims.username || '');
+      req.headers['x-user-role'] = String(claims.role || 'customer');
+      req.user = claims;
+    } catch { /* invalid or expired token: treated as anonymous */ }
+  }
+  if (requiresAuth(req)) {
+    if (!req.user) return res.status(401).json({ error: 'sign in required' });
+    if (!req.user.uid) return res.status(403).json({ error: 'account has no user profile' });
+  }
+  next();
+});
 
 app.get('/health', (req, res) => res.json({ status: 'ok', service: 'api-gateway' }));
 
@@ -57,4 +108,6 @@ Object.entries(SERVICES).forEach(([, { url, apiPath, targetPath }]) => {
   }));
 });
 
-app.listen(PORT, () => console.log(`api-gateway listening on ${PORT}`));
+const server = app.listen(PORT, () => console.log(`api-gateway listening on ${PORT}`));
+// Each proxy middleware adds one 'close' listener to the server; 24 proxies exceed Node's default of 10.
+server.setMaxListeners(Object.keys(SERVICES).length * 2 + 5);

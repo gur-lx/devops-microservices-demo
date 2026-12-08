@@ -13,6 +13,9 @@ const HEALTH_ENDPOINTS = {
   'shipping-service': '/api/health/shipping-service',
   'search-service': '/api/health/search-service',
   'analytics-service': '/api/health/analytics-service',
+  // No direct route to the database: user-service runs SELECT 1 on every health check
+  // and reports the result in its "db" field.
+  'postgres': '/api/health/user-service',
 };
 
 function setTheme(theme) {
@@ -82,6 +85,10 @@ async function checkHealth(service, path) {
     const res = await fetch(path, { cache: 'no-store' });
     const elapsed = Math.round(performance.now() - started);
     if (!res.ok) throw new Error('bad status');
+    if (service === 'postgres') {
+      const data = await res.json().catch(() => ({}));
+      if (data.db !== 'up') throw new Error('db down');
+    }
     if (dot.className !== 'dot dot-ok') dot.className = 'dot dot-ok';
     card.classList.add('is-ok');
     card.classList.remove('is-down');
@@ -152,20 +159,58 @@ async function loadInventory() {
   }
 }
 
+const STAT_IDS = ['stat-users', 'stat-accounts', 'stat-orders', 'stat-products', 'stat-revenue', 'stat-uptime'];
+const lastStats = {};
+
+function formatUptime(seconds) {
+  const s = Number(seconds) || 0;
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`;
+  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+}
+
+// Briefly highlight a tile when its number changes, so a new user/order is visible at once.
+function setStat(id, value) {
+  const el = document.getElementById(id);
+  const text = value === null || value === undefined ? '—' : String(value);
+  if (lastStats[id] !== undefined && lastStats[id] !== text && id !== 'stat-uptime') {
+    const tile = el.closest('.stat-tile');
+    // Remove and re-add on the next frame so the CSS animation restarts.
+    tile.classList.remove('stat-bump');
+    requestAnimationFrame(() => tile.classList.add('stat-bump'));
+  }
+  lastStats[id] = text;
+  setText(el, text);
+}
+
 async function loadStats() {
   try {
     const res = await fetch('/api/stats', { cache: 'no-store' });
+    if (!res.ok) throw new Error('bad status');
     const stats = await res.json();
-    setText(document.getElementById('stat-users'), stats.totalUsers);
-    setText(document.getElementById('stat-orders'), stats.totalOrders);
-    setText(document.getElementById('stat-revenue'), `$${Number(stats.totalRevenue).toFixed(2)}`);
-    setText(document.getElementById('stat-uptime'), `${stats.uptimeSeconds}s`);
+    setStat('stat-users', stats.totalUsers);
+    setStat('stat-accounts', stats.registeredAccounts);
+    setStat('stat-orders', stats.totalOrders);
+    setStat('stat-products', stats.totalProducts);
+    setStat('stat-revenue', stats.totalRevenue === null ? null : `$${Number(stats.totalRevenue).toFixed(2)}`);
+    setStat('stat-uptime', formatUptime(stats.uptimeSeconds));
+    renderSources(stats.sources || {});
+    setText(document.getElementById('stats-updated'), `updated ${new Date().toLocaleTimeString()}`);
   } catch (err) {
-    ['stat-users', 'stat-orders', 'stat-revenue', 'stat-uptime'].forEach(id => {
-      setText(document.getElementById(id), '—');
-    });
+    STAT_IDS.forEach(id => setStat(id, null));
+    setText(document.getElementById('stats-updated'), 'analytics unreachable');
   }
 }
+
+function renderSources(sources) {
+  const box = document.getElementById('stats-sources');
+  const html = Object.entries(sources).map(([name, state]) =>
+    `<span class="source-chip ${state === 'up' ? 'is-up' : 'is-down'}"><span class="dot ${state === 'up' ? 'dot-ok' : 'dot-down'}"></span>${escapeHtml(name)}</span>`
+  ).join('');
+  if (box.innerHTML !== html) box.innerHTML = html;
+}
+
+const toast = window.App.toast;
 
 // ---- API Console: fires a real request and animates it hop by hop ----
 
@@ -289,29 +334,34 @@ async function sendApiRequest({ method, path, target, targetPort, skipGatewayHop
       } else if (data && typeof data === 'object') {
         log(`  payload: ${JSON.stringify(data)}`, 'log-dim');
       }
+      if (method !== 'GET') toast(`${method} ${path} → ${res.status}`, 'ok');
     } else {
       log(`← ${target} responded ${statusText} (${elapsed}ms)`, 'log-err');
+      if (data && data.error) log(`  error: ${data.error}`, 'log-err');
+      if (res.status === 401) log('  hint: write requests need a session — sign in first (the gateway checks the cookie)', 'log-dim');
+      if (method !== 'GET') toast((data && data.error) || `${method} ${path} failed (${res.status})`, 'err');
     }
     await animateReturn(ok, skipGatewayHop);
   } catch (err) {
     await forward;
     log(`✕ request failed — ${target} unreachable`, 'log-err');
+    if (method !== 'GET') toast(`${target} unreachable`, 'err');
     await animateReturn(false, skipGatewayHop);
   }
 
   requestInFlight = false;
   document.querySelectorAll('.api-btn').forEach(b => (b.disabled = false));
 
-  loadUsers();
-  loadProducts();
-  loadOrders();
-  loadInventory();
-  loadStats();
+  void refreshData();
+}
+
+function refreshData() {
+  return Promise.all([loadUsers(), loadProducts(), loadOrders(), loadInventory(), loadStats()]);
 }
 
 document.querySelectorAll('.api-btn[data-path]').forEach(btn => {
   btn.addEventListener('click', () => {
-    sendApiRequest({
+    void sendApiRequest({
       method: btn.dataset.method,
       path: btn.dataset.path,
       target: btn.dataset.target,
@@ -326,7 +376,7 @@ document.getElementById('add-user-form').addEventListener('submit', (e) => {
   const input = document.getElementById('new-user-name');
   const name = input.value.trim();
   if (!name) return;
-  sendApiRequest({
+  void sendApiRequest({
     method: 'POST',
     path: '/api/users',
     target: 'user-service',
@@ -341,12 +391,12 @@ document.getElementById('add-order-form').addEventListener('submit', (e) => {
   const input = document.getElementById('new-order-product');
   const product = input.value.trim();
   if (!product) return;
-  sendApiRequest({
+  void sendApiRequest({
     method: 'POST',
     path: '/api/orders',
     target: 'order-service',
     targetPort: ':3003',
-    body: { userId: 1, product, quantity: 1 },
+    body: { product, quantity: 1 },
   });
   input.value = '';
 });
@@ -365,12 +415,9 @@ async function loadDeployInfo() {
 
 buildHealthGrid();
 pollHealth();
-loadUsers();
-loadProducts();
-loadOrders();
-loadInventory();
-loadStats();
-loadDeployInfo();
+void refreshData();
+void loadDeployInfo();
 setInterval(pollHealth, 8000);
 setInterval(loadStats, 8000);
+setInterval(() => { void loadUsers(); void loadOrders(); }, 15000);
 setInterval(loadDeployInfo, 30000);

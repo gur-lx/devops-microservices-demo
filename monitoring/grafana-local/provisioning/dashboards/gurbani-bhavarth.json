@@ -1,0 +1,2278 @@
+{
+  "uid": "gurbani-bhavarth",
+  "title": "Gurbani Bhavarth Search — guriserver",
+  "description": "https://gurbani.wholphin-chroma.ts.net — uptime, traffic, resources and logs.",
+  "tags": [
+    "gurbani",
+    "guriserver"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "editable": true,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "title": "Open the site",
+      "type": "link",
+      "url": "https://gurbani.wholphin-chroma.ts.net",
+      "targetBlank": true,
+      "icon": "external link"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Status",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Public site",
+      "description": "Prometheus blackbox probe of https://gurbani.wholphin-chroma.ts.net/api/health every 15s, through Tailscale Funnel - the same path visitors take.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "probe_success{job=\"gurbani-health\",check=\"public\"}",
+          "legendFormat": "",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "App on server",
+      "description": "Probe of the container directly on guriserver (port 8001). If this is UP but the public check is DOWN, the problem is Tailscale Funnel / the gurbani-ts container, not the app.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 3,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "probe_success{job=\"gurbani-health\",check=\"internal\"}",
+          "legendFormat": "",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Uptime %",
+      "description": "Share of public health checks that succeeded in the dashboard's time range.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "avg_over_time(probe_success{job=\"gurbani-health\",check=\"public\"}[$__range])",
+          "legendFormat": "",
+          "editorMode": "code",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.95
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          },
+          "unit": "percentunit",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Ping time",
+      "description": "Time for the public /api/health request (DNS + TLS + Funnel relay + app).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 9,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "probe_duration_seconds{job=\"gurbani-health\",check=\"public\"}",
+          "legendFormat": "",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          },
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Requests/min",
+      "description": "All HTTP requests (pages, API, static files, bots), averaged over the last 5 minutes. Health checks are excluded.",
+      "datasource": {
+        "type": "loki",
+        "uid": "guriserver-loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(rate({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` [5m])) * 60 or vector(0)",
+          "legendFormat": "",
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "5xx errors",
+      "description": "Server errors returned by the app in the selected time range.",
+      "datasource": {
+        "type": "loki",
+        "uid": "guriserver-loki"
+      },
+      "gridPos": {
+        "x": 15,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(count_over_time({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` | status=~\"5..\" [$__range])) or vector(0)",
+          "legendFormat": "",
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Memory",
+      "description": "Container RAM (working set) against its docker --memory limit (3 GiB). Near 100% means it starts swapping and searches slow down.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "max(container_memory_working_set_bytes{name=\"gurbani\"}) / max(container_spec_memory_limit_bytes{name=\"gurbani\"})",
+          "legendFormat": "",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 0.9
+              }
+            ]
+          },
+          "unit": "percentunit",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Running for",
+      "description": "Time since the gurbani container last (re)started.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 21,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "time() - max(container_start_time_seconds{name=\"gurbani\"})",
+          "legendFormat": "",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "unit": "dtdurations"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Traffic (parsed from the app's access logs in Loki)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Requests / min by type",
+      "description": "Ask and Explain call the Groq LLM, so they are the ones that use your API quota.",
+      "datasource": {
+        "type": "loki",
+        "uid": "guriserver-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(rate({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` | method=\"GET\" | path=\"/\" [$__auto])) * 60",
+          "legendFormat": "Page views",
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(rate({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` | path=\"/api/search\" [$__auto])) * 60",
+          "legendFormat": "Searches",
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(rate({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` | path=\"/api/ask\" [$__auto])) * 60",
+          "legendFormat": "Ask (LLM)",
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(rate({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` | path=\"/api/explain\" [$__auto])) * 60",
+          "legendFormat": "Explain (LLM)",
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(rate({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` | path=\"/api/summaries\" [$__auto])) * 60",
+          "legendFormat": "Summaries",
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(rate({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` | status=\"404\" [$__auto])) * 60",
+          "legendFormat": "404 (bots / bad links)",
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "none",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Responses by status code",
+      "description": "Requests per minute, stacked by HTTP status. 404s are mostly bots scanning for files like /.env.",
+      "datasource": {
+        "type": "loki",
+        "uid": "guriserver-loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum by (status) (rate({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` [$__auto])) * 60",
+          "legendFormat": "{{status}}",
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 2,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "none",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^2/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^3/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^4/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "/^5/"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "bargauge",
+      "title": "Requests in selected range by type",
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "guriserver-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(count_over_time({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` | method=\"GET\" | path=\"/\" [$__range])) or vector(0)",
+          "legendFormat": "Page views",
+          "editorMode": "code",
+          "queryType": "instant"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(count_over_time({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` | path=\"/api/search\" [$__range])) or vector(0)",
+          "legendFormat": "Searches",
+          "editorMode": "code",
+          "queryType": "instant"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(count_over_time({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` | path=\"/api/ask\" [$__range])) or vector(0)",
+          "legendFormat": "Ask (LLM)",
+          "editorMode": "code",
+          "queryType": "instant"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(count_over_time({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` | path=\"/api/explain\" [$__range])) or vector(0)",
+          "legendFormat": "Explain (LLM)",
+          "editorMode": "code",
+          "queryType": "instant"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(count_over_time({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` | path=\"/api/summaries\" [$__range])) or vector(0)",
+          "legendFormat": "Summaries",
+          "editorMode": "code",
+          "queryType": "instant"
+        },
+        {
+          "refId": "F",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(count_over_time({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` | status=\"404\" [$__range])) or vector(0)",
+          "legendFormat": "404 (bots / bad links)",
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "continuous-BlYlRd"
+          },
+          "min": 0,
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Page views"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Searches"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Ask (LLM)"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "D"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Explain (LLM)"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "E"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Summaries"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "F"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "404 (bots / bad links)"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "sizing": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Top 15 requested paths (selected range)",
+      "description": "Query strings are stripped, so all searches count as /api/search.",
+      "datasource": {
+        "type": "loki",
+        "uid": "guriserver-loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "topk(15, sum by (path, status) (count_over_time({container=\"gurbani\"} |= \"HTTP/1.\" != \"/api/health \" | regexp `\"(?P<method>[A-Z]+) (?P<path>[^ ?\"]*)[^\"]* HTTP/[0-9.]+\" (?P<status>[0-9]{3})` [$__range])))",
+          "legendFormat": "{{path}}  ({{status}})",
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "path": 0,
+              "status": 1,
+              "Value #A": 2,
+              "Value": 2
+            },
+            "renameByName": {
+              "path": "Path",
+              "status": "Status",
+              "Value #A": "Requests",
+              "Value": "Requests"
+            }
+          }
+        },
+        {
+          "id": "sortBy",
+          "options": {
+            "sort": [
+              {
+                "field": "Requests",
+                "desc": true
+              }
+            ]
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requests"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "row",
+      "title": "LLM usage (Groq, parsed from app logs)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "LLM tokens / min",
+      "description": "Prompt (input) and completion (output) tokens sent to Groq. Free Groq keys have per-minute and per-day token limits; hitting them shows up as rate-limit lines in the Errors panel.",
+      "datasource": {
+        "type": "loki",
+        "uid": "guriserver-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 10,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum by (model) (rate({container=\"gurbani\"} |= \" tokens\" | regexp `(?P<model>[A-Za-z0-9._-]+/[A-Za-z0-9._-]+) (?P<secs>[0-9.]+) s, (?P<tin>[0-9]+)\\+(?P<tout>[0-9]+) tokens` | unwrap tin | __error__=\"\" [$__auto])) * 60",
+          "legendFormat": "{{model}} input",
+          "editorMode": "code",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum by (model) (rate({container=\"gurbani\"} |= \" tokens\" | regexp `(?P<model>[A-Za-z0-9._-]+/[A-Za-z0-9._-]+) (?P<secs>[0-9.]+) s, (?P<tin>[0-9]+)\\+(?P<tout>[0-9]+) tokens` | unwrap tout | __error__=\"\" [$__auto])) * 60",
+          "legendFormat": "{{model}} output",
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 2,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "none",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "LLM call time",
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "guriserver-loki"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 24,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "avg by (model) (avg_over_time({container=\"gurbani\"} |= \" tokens\" | regexp `(?P<model>[A-Za-z0-9._-]+/[A-Za-z0-9._-]+) (?P<secs>[0-9.]+) s, (?P<tin>[0-9]+)\\+(?P<tout>[0-9]+) tokens` | unwrap secs | __error__=\"\" [$__auto]))",
+          "legendFormat": "{{model}}",
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "pointSize": 7
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "stat",
+      "title": "LLM totals (range)",
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "guriserver-loki"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 24,
+        "w": 6,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(count_over_time({container=\"gurbani\"} |= \" tokens\" | regexp `(?P<model>[A-Za-z0-9._-]+/[A-Za-z0-9._-]+) (?P<secs>[0-9.]+) s, (?P<tin>[0-9]+)\\+(?P<tout>[0-9]+) tokens` [$__range])) or vector(0)",
+          "legendFormat": "",
+          "editorMode": "code",
+          "queryType": "instant"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(sum_over_time({container=\"gurbani\"} |= \" tokens\" | regexp `(?P<model>[A-Za-z0-9._-]+/[A-Za-z0-9._-]+) (?P<secs>[0-9.]+) s, (?P<tin>[0-9]+)\\+(?P<tout>[0-9]+) tokens` | unwrap tin | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "",
+          "editorMode": "code",
+          "queryType": "instant"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "sum(sum_over_time({container=\"gurbani\"} |= \" tokens\" | regexp `(?P<model>[A-Za-z0-9._-]+/[A-Za-z0-9._-]+) (?P<secs>[0-9.]+) s, (?P<tin>[0-9]+)\\+(?P<tout>[0-9]+) tokens` | unwrap tout | __error__=\"\" [$__range])) or vector(0)",
+          "legendFormat": "",
+          "editorMode": "code",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Groq calls"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Input tokens"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "C"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Output tokens"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 19,
+      "type": "row",
+      "title": "Health checks (Prometheus blackbox exporter)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 20,
+      "type": "state-timeline",
+      "title": "Up / down history",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 10,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "probe_success{job=\"gurbani-health\"}",
+          "legendFormat": "{{check}}",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DOWN",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "UP",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showValue": "never",
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "legend": {
+          "showLegend": false
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Health check response time",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 10,
+        "y": 32,
+        "w": 10,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "probe_duration_seconds{job=\"gurbani-health\"}",
+          "legendFormat": "{{check}}",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 22,
+      "type": "stat",
+      "title": "TLS certificate expires in",
+      "description": "Days until the gurbani.wholphin-chroma.ts.net certificate expires. Tailscale renews it automatically; this only drops low if renewal is failing.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 32,
+        "w": 4,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "(probe_ssl_earliest_cert_expiry{job=\"gurbani-health\",check=\"public\"} - time()) / 86400",
+          "legendFormat": "",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 7
+              },
+              {
+                "color": "green",
+                "value": 14
+              }
+            ]
+          },
+          "unit": "suffix: days",
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 23,
+      "type": "row",
+      "title": "Container resources (cAdvisor)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "CPU (cores)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "sum(rate(container_cpu_usage_seconds_total{name=\"gurbani\"}[$__rate_interval]))",
+          "legendFormat": "used",
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "max(container_spec_cpu_quota{name=\"gurbani\"}) / max(container_spec_cpu_period{name=\"gurbani\"})",
+          "legendFormat": "limit",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "none",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "limit"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "Memory",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 39,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "max(container_memory_working_set_bytes{name=\"gurbani\"})",
+          "legendFormat": "RAM used",
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "max(container_memory_swap{name=\"gurbani\"})",
+          "legendFormat": "swap used",
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "max(container_spec_memory_limit_bytes{name=\"gurbani\"})",
+          "legendFormat": "RAM limit",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RAM limit"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 26,
+      "type": "timeseries",
+      "title": "Network (in + / out -)",
+      "description": "gurbani-ts is the Tailscale container that carries all public traffic to the app.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 39,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "sum by (name) (rate(container_network_receive_bytes_total{name=~\"gurbani|gurbani-ts\"}[$__rate_interval]))",
+          "legendFormat": "{{name}} in",
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "-sum by (name) (rate(container_network_transmit_bytes_total{name=~\"gurbani|gurbani-ts\"}[$__rate_interval]))",
+          "legendFormat": "{{name}} out",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "Bps"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 27,
+      "type": "row",
+      "title": "guriserver host",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "Host CPU busy",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[$__rate_interval]))",
+          "legendFormat": "CPU busy",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "percentunit",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "Host RAM / swap",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 48,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes",
+          "legendFormat": "RAM used",
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "node_memory_SwapTotal_bytes - node_memory_SwapFree_bytes",
+          "legendFormat": "swap used",
+          "editorMode": "code"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "node_memory_MemTotal_bytes",
+          "legendFormat": "RAM total",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RAM total"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 30,
+      "type": "stat",
+      "title": "Disk free",
+      "description": "Free space on / (sda6) and on /var/lib/docker (sda7, where images, volumes and logs live). Excludes the 5% ext4 reserves for root, so it matches the Avail column of df -h.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "guriserver-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 48,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "0.95 * container_fs_limit_bytes{id=\"/\",device=\"/dev/sda6\"} - container_fs_usage_bytes{id=\"/\",device=\"/dev/sda6\"}",
+          "legendFormat": "/",
+          "editorMode": "code"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "guriserver-prometheus"
+          },
+          "expr": "0.95 * container_fs_limit_bytes{id=\"/\",device=\"/dev/sda7\"} - container_fs_usage_bytes{id=\"/\",device=\"/dev/sda7\"}",
+          "legendFormat": "/var/lib/docker",
+          "editorMode": "code"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 5368709120
+              },
+              {
+                "color": "green",
+                "value": 10737418240
+              }
+            ]
+          },
+          "unit": "bytes",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 31,
+      "type": "row",
+      "title": "Logs (Loki)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 55,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 32,
+      "type": "logs",
+      "title": "Errors & warnings",
+      "description": "Tracebacks, errors, warnings, LLM rate limits and 5xx responses.",
+      "datasource": {
+        "type": "loki",
+        "uid": "guriserver-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "{container=\"gurbani\"} != \"/api/health \" |~ `(?i)(error|exception|traceback|warning|rate.?limit|HTTP/[0-9.]+\" 5[0-9]{2} )`",
+          "legendFormat": "",
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false
+      }
+    },
+    {
+      "id": 33,
+      "type": "logs",
+      "title": "All requests (health checks hidden)",
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "guriserver-loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "guriserver-loki"
+          },
+          "expr": "{container=\"gurbani\"} != \"/api/health \"",
+          "legendFormat": "",
+          "editorMode": "code",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false
+      }
+    }
+  ]
+}

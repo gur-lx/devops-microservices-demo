@@ -1,0 +1,19 @@
+apiVersion: 1
+
+# guriserver's Prometheus/Loki over Tailscale (100.102.70.54 is its tailnet
+# IP). Separate from datasources.yml so the existing entries stay untouched.
+# Never expose these through Funnel: neither has authentication.
+datasources:
+  - name: guriserver-prometheus
+    uid: guriserver-prometheus
+    type: prometheus
+    access: proxy
+    url: http://100.102.70.54:9090
+    editable: true
+
+  - name: guriserver-loki
+    uid: guriserver-loki
+    type: loki
+    access: proxy
+    url: http://100.102.70.54:3100
+    editable: true

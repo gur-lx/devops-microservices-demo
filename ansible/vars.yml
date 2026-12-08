@@ -6,6 +6,18 @@ jenkins_ui_port: 8081
 registry: docker.io/gurlx
 image_tag: latest
 
+# Used by playbook-deploy-app.yml -> templates/env.j2 so the prod compose
+# file (nginx-proxy + acme-companion) can issue a TLS cert for your domain.
+# Override from Jenkins with -e if they differ per environment.
+domain: learning.run.place
+letsencrypt_email: gurpiyar656@gmail.com
+
+# Registry host used for `docker login` on the deploy hosts. The
+# registry_username / registry_password are injected at deploy time by
+# Jenkins (-e) and are intentionally NOT stored here.
+registry_host: docker.io
+# postgres_password and jwt_secret are required by templates/env.j2. Jenkins passes them
+# from the 'postgres-password' and 'jwt-secret' credentials (-e @file); never store them here.
 # Daily S3 backup (playbook-backup.yml)
 backup_s3_bucket: "my-app-backups-1"
 backup_s3_prefix: backups

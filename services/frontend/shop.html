@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shop &mdash; DevOps Store</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/theme.js"></script>
+</head>
+<body>
+<div class="bg-grid"></div>
+
+<header class="topbar">
+  <a class="brand brand-link" href="/" data-brand="DevOps Store" data-tagline="product &middot; inventory &middot; cart &middot; order services">DevOps Store</a>
+  <nav class="site-nav" id="site-nav" aria-label="Main"></nav>
+  <div class="topbar-actions">
+    <button class="pipeline-chip cart-chip" id="cart-toggle" type="button" aria-controls="cart-panel">
+      &#128722; Cart <span class="cart-badge" id="cart-badge">0</span>
+    </button>
+    <div class="topbar-actions" id="auth-area"></div>
+  </div>
+</header>
+
+<main class="shop-main">
+  <section class="shop-hero">
+    <div>
+      <h2>Desk setup essentials</h2>
+      <p>Every action on this page is a real request: the catalog comes from <code>product-service</code>,
+        stock from <code>inventory-service</code>, your cart from <code>cart-service</code>, and checkout runs in
+        <code>order-service</code>.</p>
+    </div>
+  </section>
+
+  <section class="shop-toolbar" aria-label="Filter products">
+    <input class="search-input" id="search" type="search" placeholder="Search products&hellip;" maxlength="50" aria-label="Search products">
+    <div class="category-chips" id="categories" role="group" aria-label="Category"></div>
+    <select class="sort-select" id="sort" aria-label="Sort">
+      <option value="featured">Featured</option>
+      <option value="price-asc">Price: low to high</option>
+      <option value="price-desc">Price: high to low</option>
+      <option value="name">Name</option>
+    </select>
+  </section>
+
+  <div class="shop-layout">
+    <section class="product-grid" id="product-grid" aria-live="polite">
+      <div class="empty-state">Loading products&hellip;</div>
+    </section>
+
+    <aside class="panel cart-panel" id="cart-panel" aria-label="Your cart">
+      <div class="cart-head">
+        <h2>Your cart</h2>
+        <button class="link-btn" id="cart-clear" type="button" hidden>Clear</button>
+      </div>
+      <div id="cart-body"><div class="empty-state">Loading&hellip;</div></div>
+    </aside>
+  </div>
+</main>
+
+<div class="modal-backdrop" id="receipt" hidden>
+  <div class="modal panel" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+    <div class="receipt-check">&#10003;</div>
+    <h2 id="receipt-title">Order confirmed</h2>
+    <p class="auth-sub" id="receipt-ref"></p>
+    <table class="data-table">
+      <thead><tr><th scope="col">Product</th><th scope="col">Qty</th><th scope="col">Price</th></tr></thead>
+      <tbody id="receipt-body"></tbody>
+    </table>
+    <div class="modal-actions">
+      <a class="btn-primary" href="/account">View my orders</a>
+      <button class="api-btn" id="receipt-close" type="button">Continue shopping</button>
+    </div>
+  </div>
+</div>
+
+<footer id="site-footer"></footer>
+
+<script src="/common.js"></script>
+<script src="/shop.js"></script>
+</body>
+</html>
