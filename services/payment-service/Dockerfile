@@ -9,6 +9,8 @@ COPY payment-service/server.js shared/service-kit.js ./
 ENV PORT=3006
 EXPOSE 3006
 # Run as the unprivileged "node" user that ships with the image, not root.
+# Log folder (a host folder is mounted here in production); owned by the runtime user.
+RUN mkdir -p /app/logs && chown node:node /app/logs
 USER node
 HEALTHCHECK --interval=15s --timeout=3s --retries=3 \
   CMD wget -qO- http://localhost:3006/health || exit 1

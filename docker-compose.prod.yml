@@ -17,6 +17,9 @@ x-restart: &restart
 x-database-url: &database-url
   DATABASE_URL: postgres://app:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/appdb
 
+x-logs: &logs
+  - ./logs:/app/logs
+
 x-needs-db: &needs-db
   postgres:
     condition: service_healthy
@@ -57,6 +60,7 @@ services:
 
   # Not published on the host: only containers on app-net can reach it.
   # Each service creates its own schema/tables on startup, so no init scripts are needed here.
+  # Database files live on the server in ./data/postgres (next to this file), not inside the container.
   postgres:
     image: postgres:16-alpine
     environment:
@@ -64,7 +68,7 @@ services:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - ./data/postgres:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U app -d appdb"]
       interval: 5s
@@ -152,6 +156,9 @@ services:
       <<: *database-url
       CART_SERVICE_URL: http://cart-service:3004
       INVENTORY_SERVICE_URL: http://inventory-service:3005
+      PAYMENT_SERVICE_URL: http://payment-service:3006
+      LOG_DIR: /app/logs
+    volumes: *logs
     depends_on:
       <<: *needs-db
     networks:
@@ -181,6 +188,12 @@ services:
 
   payment-service:
     image: ${REGISTRY}/payment-service:${IMAGE_TAG:-latest}
+    environment:
+      <<: *database-url
+      LOG_DIR: /app/logs
+    volumes: *logs
+    depends_on:
+      <<: *needs-db
     networks:
       - app-net
     <<: *restart
@@ -203,6 +216,8 @@ services:
       <<: *database-url
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       USER_SERVICE_URL: http://user-service:3001
+      LOG_DIR: /app/logs
+    volumes: *logs
     depends_on:
       <<: *needs-db
     networks:
@@ -241,4 +256,3 @@ volumes:
   vhost:
   html:
   acme:
-  pgdata:

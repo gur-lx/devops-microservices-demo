@@ -166,26 +166,229 @@
     }
   }
 
-  async function checkout() {
-    const btn = document.getElementById('checkout-btn');
-    btn.disabled = true;
-    btn.textContent = 'Placing order…';
+  // ---------- card payment (test mode) ----------
+  // Card data lives only in the form inputs: it is never stored or logged, and the
+  // number and CVC are cleared whenever the modal closes.
+  const payModal = document.getElementById('pay-modal');
+  const payForm = document.getElementById('pay-form');
+  const payInputs = {
+    name: document.getElementById('pay-name'),
+    number: document.getElementById('pay-number'),
+    exp: document.getElementById('pay-exp'),
+    cvc: document.getElementById('pay-cvc'),
+  };
+  const payMsg = document.getElementById('pay-msg');
+  const paySubmit = document.getElementById('pay-submit');
+  let paySending = false;
+
+  function digitsOf(value) {
+    return String(value).replace(/\D/g, '');
+  }
+
+  function detectBrand(digits) {
+    if (/^3[47]/.test(digits)) return 'Amex';
+    if (digits.startsWith('4')) return 'Visa';
+    if (/^(6011|65)/.test(digits)) return 'Discover';
+    const p2 = Number.parseInt(digits.slice(0, 2), 10);
+    const p4 = digits.length >= 4 ? Number.parseInt(digits.slice(0, 4), 10) : Number.NaN;
+    if ((p2 >= 51 && p2 <= 55) || (p4 >= 2221 && p4 <= 2720)) return 'Mastercard';
+    return '';
+  }
+
+  function formatCardNumber(digits, brand) {
+    if (brand === 'Amex') {
+      return [digits.slice(0, 4), digits.slice(4, 10), digits.slice(10, 15)].filter(Boolean).join(' ');
+    }
+    return (digits.slice(0, 16).match(/.{1,4}/g) || []).join(' ');
+  }
+
+  function cvcLength() {
+    return detectBrand(digitsOf(payInputs.number.value)) === 'Amex' ? 4 : 3;
+  }
+
+  function luhnValid(digits) {
+    let sum = 0;
+    for (let i = 0; i < digits.length; i += 1) {
+      let d = Number.parseInt(digits[digits.length - 1 - i], 10);
+      if (i % 2 === 1) {
+        d *= 2;
+        if (d > 9) d -= 9;
+      }
+      sum += d;
+    }
+    return sum % 10 === 0;
+  }
+
+  function parseExpiry(value) {
+    const [mm, yy] = value.split('/');
+    const month = Number.parseInt(mm, 10);
+    const year = 2000 + Number.parseInt(yy, 10);
+    if (Number.isNaN(month) || Number.isNaN(year) || !/^\d{2}$/.test(yy || '')) return null;
+    return { month, year };
+  }
+
+  function expiryProblem(value) {
+    const exp = parseExpiry(value);
+    if (!exp || exp.month < 1 || exp.month > 12) return 'Enter the expiry as MM/YY.';
+    const now = new Date();
+    const expired = exp.year < now.getFullYear() || (exp.year === now.getFullYear() && exp.month < now.getMonth() + 1);
+    return expired ? 'This card has expired.' : '';
+  }
+
+  // Returns { field, message } for the first problem, or null when the form looks valid.
+  function validateCard() {
+    const digits = digitsOf(payInputs.number.value);
+    if (payInputs.name.value.trim().length < 2) return { field: 'name', message: 'Enter the cardholder name.' };
+    if (digits.length < 12 || !luhnValid(digits)) return { field: 'number', message: 'Card number is invalid.' };
+    const expMsg = expiryProblem(payInputs.exp.value);
+    if (expMsg) return { field: 'exp', message: expMsg };
+    if (digitsOf(payInputs.cvc.value).length !== cvcLength()) {
+      return { field: 'cvc', message: `CVC must be ${cvcLength()} digits.` };
+    }
+    return null;
+  }
+
+  function clearPayErrors() {
+    Object.values(payInputs).forEach(input => input.classList.remove('is-invalid'));
+    payMsg.textContent = '';
+    payMsg.classList.remove('auth-msg-err');
+  }
+
+  function showPayError(message, field) {
+    clearPayErrors();
+    payMsg.textContent = message;
+    payMsg.classList.add('auth-msg-err');
+    if (field && payInputs[field]) {
+      payInputs[field].classList.add('is-invalid');
+      payInputs[field].focus();
+    }
+  }
+
+  function setPaySending(sending) {
+    paySending = sending;
+    paySubmit.disabled = sending;
+    paySubmit.textContent = sending ? 'Processing…' : `Pay ${money(state.cart ? state.cart.subtotal : 0)}`;
+  }
+
+  function openPayModal() {
+    if (!state.cart || !state.cart.items.length) return;
+    clearPayErrors();
+    document.getElementById('pay-total').textContent = money(state.cart.subtotal);
+    setPaySending(false);
+    updateBrand();
+    payModal.hidden = false;
+    payInputs.name.focus();
+  }
+
+  function closePayModal() {
+    payInputs.number.value = '';
+    payInputs.cvc.value = '';
+    clearPayErrors();
+    updateBrand();
+    payModal.hidden = true;
+  }
+
+  function updateBrand() {
+    const brand = detectBrand(digitsOf(payInputs.number.value));
+    document.getElementById('pay-brand').textContent = brand;
+    payInputs.cvc.maxLength = cvcLength();
+    payInputs.cvc.placeholder = cvcLength() === 4 ? '1234' : '123';
+  }
+
+  function onNumberInput() {
+    const digits = digitsOf(payInputs.number.value);
+    const brand = detectBrand(digits);
+    const limited = brand === 'Amex' ? digits.slice(0, 15) : digits.slice(0, 16);
+    payInputs.number.value = formatCardNumber(limited, brand);
+    payInputs.number.classList.remove('is-invalid');
+    updateBrand();
+  }
+
+  function onExpiryInput(e) {
+    let digits = digitsOf(payInputs.exp.value).slice(0, 4);
+    if (digits.length === 1 && Number.parseInt(digits, 10) > 1) digits = `0${digits}`;
+    const deleting = e.inputType && e.inputType.startsWith('delete');
+    const withSlash = digits.length > 2 || (digits.length === 2 && !deleting)
+      ? `${digits.slice(0, 2)}/${digits.slice(2)}`
+      : digits;
+    payInputs.exp.value = withSlash;
+    payInputs.exp.classList.remove('is-invalid');
+  }
+
+  function receiptPaymentText(payment) {
+    const holder = payment.cardholder ? ` · ${payment.cardholder}` : '';
+    return `Paid with ${window.App.cardLabel(payment.brand, payment.last4)}${holder}`;
+  }
+
+  function describePayError(err) {
+    if (err.status === 402) {
+      const reason = err.message.charAt(0).toUpperCase() + err.message.slice(1);
+      return `${reason}. Try 4242 4242 4242 4242.`;
+    }
+    return err.message;
+  }
+
+  function handlePayError(err) {
+    if (err.status === 401) {
+      toast('Please sign in first.', 'info');
+      location.href = loginUrl();
+    } else if (err.status === 409) {
+      closePayModal();
+      toast(err.message, 'err');
+      void refreshStock();
+    } else {
+      showPayError(describePayError(err));
+    }
+  }
+
+  function buildCardBody() {
+    const exp = parseExpiry(payInputs.exp.value);
+    return {
+      card: {
+        number: digitsOf(payInputs.number.value),
+        expMonth: exp.month,
+        expYear: exp.year,
+        cvc: digitsOf(payInputs.cvc.value),
+        name: payInputs.name.value.trim(),
+      },
+    };
+  }
+
+  async function submitPayment(e) {
+    e.preventDefault();
+    if (paySending) return;
+    const problem = validateCard();
+    if (problem) {
+      showPayError(problem.message, problem.field);
+      return;
+    }
+    clearPayErrors();
+    setPaySending(true);
     try {
-      const result = await api('/api/orders/checkout', { method: 'POST' });
+      const result = await api('/api/orders/checkout', { method: 'POST', body: buildCardBody() });
+      closePayModal();
       state.cart = { items: [], count: 0, subtotal: 0 };
       renderCart();
       void refreshStock();
       showReceipt(result);
     } catch (err) {
-      toast(err.message, 'err');
-      if (err.status === 409) void refreshStock();
-      btn.disabled = false;
-      renderCart();
+      handlePayError(err);
     }
+    setPaySending(false);
   }
 
   function receiptRow(o) {
     return `<tr><td>${escapeHtml(o.product)}</td><td>${o.quantity}</td><td>${money(o.unitPrice * o.quantity)}</td></tr>`;
+  }
+
+  function showReceiptPayment(payment) {
+    const box = document.getElementById('receipt-payment');
+    box.hidden = !payment;
+    if (!payment) return;
+    document.getElementById('receipt-method').textContent = receiptPaymentText(payment);
+    const pill = document.getElementById('receipt-pay-status');
+    pill.textContent = payment.status;
+    pill.className = `status-pill status-${payment.status}`;
   }
 
   function showReceipt(result) {
@@ -194,6 +397,7 @@
     const rows = result.orders.map(receiptRow).join('');
     document.getElementById('receipt-body').innerHTML =
       `${rows}<tr class="total-row"><td colspan="2">Total</td><td>${money(result.total)}</td></tr>`;
+    showReceiptPayment(result.payment);
     document.getElementById('receipt').hidden = false;
     document.getElementById('receipt-close').focus();
   }
@@ -238,7 +442,7 @@
     } else if (remove) {
       void cartAction(() => api(`/api/cart/${Number(remove.dataset.remove)}`, { method: 'DELETE' }), 'Removed from cart');
     } else if (e.target.id === 'checkout-btn') {
-      void checkout();
+      openPayModal();
     }
   });
   clearBtn.addEventListener('click', () => void cartAction(() => api('/api/cart', { method: 'DELETE' }), 'Cart cleared'));
@@ -249,7 +453,29 @@
   const receipt = document.getElementById('receipt');
   document.getElementById('receipt-close').addEventListener('click', () => { receipt.hidden = true; });
   receipt.addEventListener('click', (e) => { if (e.target === receipt) receipt.hidden = true; });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') receipt.hidden = true; });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    receipt.hidden = true;
+    if (!payModal.hidden) closePayModal();
+  });
+
+  payForm.addEventListener('submit', (e) => void submitPayment(e));
+  payInputs.number.addEventListener('input', onNumberInput);
+  payInputs.exp.addEventListener('input', onExpiryInput);
+  payInputs.cvc.addEventListener('input', () => {
+    payInputs.cvc.value = digitsOf(payInputs.cvc.value).slice(0, cvcLength());
+    payInputs.cvc.classList.remove('is-invalid');
+  });
+  payInputs.name.addEventListener('input', () => payInputs.name.classList.remove('is-invalid'));
+  document.getElementById('pay-cancel').addEventListener('click', closePayModal);
+  payModal.addEventListener('click', (e) => { if (e.target === payModal) closePayModal(); });
+  payModal.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-test-card]');
+    if (!btn) return;
+    payInputs.number.value = btn.dataset.testCard;
+    onNumberInput();
+    payInputs.exp.focus();
+  });
 
   // ---------- start ----------
   void loadCatalog();

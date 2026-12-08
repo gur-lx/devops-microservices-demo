@@ -1,6 +1,7 @@
 @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Inter:wght@400;500;600;700&display=swap');
 
 :root {
+  color-scheme: dark;
   --bg: #0b0f17;
   --bg-2: #0f1522;
   --panel: rgba(255,255,255,0.035);
@@ -22,6 +23,7 @@
 }
 
 [data-theme="light"] {
+  color-scheme: light;
   --bg: #f4f7fb;
   --bg-2: #e8eef7;
   --panel: rgba(255,255,255,0.82);
@@ -965,3 +967,72 @@ a.auth-user { text-decoration: none; }
 .status-pill { font-family: var(--mono); font-size: 0.72rem; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--panel-border); text-transform: capitalize; }
 .status-confirmed, .status-shipped { color: var(--good); border-color: rgba(52,211,153,0.4); }
 .status-processing { color: var(--pending); border-color: rgba(251,191,36,0.4); }
+
+/* ---- Payments (test mode) ---- */
+.status-paid, .status-succeeded { color: var(--good); border-color: rgba(52,211,153,0.4); }
+.status-declined, .status-failed { color: var(--bad); border-color: rgba(248,113,113,0.45); }
+.status-refunded { color: var(--text-dim); border-color: var(--panel-border); }
+
+.modal-card { text-align: left; max-height: calc(100vh - 32px); overflow-y: auto; }
+.modal-card h2 { margin-top: 0; }
+.modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.modal-head h2 { margin: 0; }
+.test-badge {
+  font-family: var(--mono); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.06em;
+  padding: 3px 9px; border-radius: 999px; color: var(--pending);
+  border: 1px solid rgba(251,191,36,0.5); background: rgba(251,191,36,0.1);
+}
+.pay-total { margin: 8px 0 14px; color: var(--text-dim); font-size: 0.9rem; }
+.pay-total strong { color: var(--text); font-family: var(--mono); font-size: 1.1rem; }
+.pay-form { display: flex; flex-direction: column; gap: 14px; }
+.pay-form .field input { width: 100%; box-sizing: border-box; }
+.card-number-row { position: relative; display: block; }
+.card-number-row input { padding-right: 96px; font-family: var(--mono); letter-spacing: 0.04em; }
+.card-brand {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  font-family: var(--mono); font-size: 0.72rem; color: var(--accent); pointer-events: none;
+}
+.test-cards {
+  border: 1px dashed var(--panel-border); border-radius: 10px; padding: 10px 12px;
+  background: var(--surface-muted); font-size: 0.78rem;
+}
+.test-cards p { margin: 0 0 6px; color: var(--text-dim); }
+.test-cards ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.test-card-btn {
+  width: 100%; display: flex; justify-content: space-between; gap: 8px; align-items: center;
+  background: none; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px;
+  color: var(--text); font-family: var(--mono); font-size: 0.78rem; cursor: pointer; text-align: left;
+}
+.test-card-btn:hover, .test-card-btn:focus-visible { border-color: var(--accent); background: var(--surface-soft); }
+.test-card-btn span { color: var(--text-dim); font-family: var(--sans); font-size: 0.74rem; }
+.pay-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.pay-actions .btn-primary { flex: 1 1 160px; }
+.pay-actions .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+.pay-form .field-grid { grid-template-columns: 1fr 1fr; }
+
+.receipt-payment {
+  margin: -6px 0 16px; padding: 10px 12px; text-align: left; font-size: 0.86rem;
+  border: 1px solid var(--panel-border); border-radius: 10px; background: var(--surface-muted);
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.receipt-payment[hidden] { display: none; }
+.pay-method { font-family: var(--mono); }
+.pay-reason { color: var(--bad); font-size: 0.78rem; }
+.order-pay { margin: 0 0 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 0.82rem; color: var(--text-dim); }
+.payments-table-wrap { overflow-x: auto; }
+
+@media (max-width: 480px) {
+  .pay-form .field-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .modal-card { padding: 20px 16px; }
+  .card-number-row input { padding-right: 84px; }
+}
+
+/* ---- Payment tables: keep card labels on one line, reason under the status pill ---- */
+.data-table td.card-cell { white-space: nowrap; font-family: var(--mono); font-size: 0.8rem; }
+.pay-reason { display: block; margin-top: 6px; font-size: 0.74rem; color: var(--bad); text-transform: capitalize; }
+.data-columns .panel { overflow-x: auto; }
+/* The payments table has four columns: give it two grid tracks when there is room. */
+@media (min-width: 900px) {
+  .data-columns .panel-wide { grid-column: span 2; }
+}
+#payments-body td { padding: 8px 6px; }

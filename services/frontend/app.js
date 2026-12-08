@@ -146,6 +146,26 @@ async function loadOrders() {
   }
 }
 
+function paymentRow(p) {
+  const card = window.App.cardLabel(p.brand, p.last4);
+  const status = escapeHtml(p.status);
+  return `<tr><td>${escapeHtml(p.id)}</td><td>$${Number(p.amount).toFixed(2)}</td><td class="card-cell">${escapeHtml(card)}</td><td><span class="status-pill status-${status}">${status}</span></td></tr>`;
+}
+
+async function loadPayments() {
+  const body = document.getElementById('payments-body');
+  const count = document.getElementById('payments-count');
+  try {
+    const res = await fetch('/api/payments', { cache: 'no-store' });
+    if (!res.ok) throw new Error('bad status');
+    const payments = await res.json();
+    count.textContent = payments.length;
+    body.innerHTML = payments.map(paymentRow).join('');
+  } catch (err) {
+    body.innerHTML = '<tr><td colspan="4" class="empty-row">could not reach payment-service</td></tr>';
+  }
+}
+
 async function loadInventory() {
   const body = document.getElementById('inventory-body');
   const count = document.getElementById('inventory-count');
@@ -356,7 +376,7 @@ async function sendApiRequest({ method, path, target, targetPort, skipGatewayHop
 }
 
 function refreshData() {
-  return Promise.all([loadUsers(), loadProducts(), loadOrders(), loadInventory(), loadStats()]);
+  return Promise.all([loadUsers(), loadProducts(), loadOrders(), loadPayments(), loadInventory(), loadStats()]);
 }
 
 document.querySelectorAll('.api-btn[data-path]').forEach(btn => {
@@ -419,5 +439,5 @@ void refreshData();
 void loadDeployInfo();
 setInterval(pollHealth, 8000);
 setInterval(loadStats, 8000);
-setInterval(() => { void loadUsers(); void loadOrders(); }, 15000);
+setInterval(() => { void loadUsers(); void loadOrders(); void loadPayments(); }, 15000);
 setInterval(loadDeployInfo, 30000);

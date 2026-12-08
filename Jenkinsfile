@@ -245,7 +245,7 @@ pipeline {
                                     } > deploy.env
                                     trap 'rm -f deploy.env' EXIT
 
-                                    ssh $SSH_OPTS "$TARGET" "mkdir -p '$DEPLOY_PATH'"
+                                    ssh $SSH_OPTS "$TARGET" "mkdir -p '$DEPLOY_PATH/logs' '$DEPLOY_PATH/data/postgres'"
                                     scp $SSH_OPTS docker-compose.prod.yml "$TARGET:$DEPLOY_PATH/docker-compose.yml"
                                     scp $SSH_OPTS deploy.env "$TARGET:$DEPLOY_PATH/.env"
                                     ssh $SSH_OPTS "$TARGET" "cd '$DEPLOY_PATH' && chmod 600 .env && \

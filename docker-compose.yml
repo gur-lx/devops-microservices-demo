@@ -97,6 +97,10 @@ services:
       - DATABASE_URL=postgres://app:${POSTGRES_PASSWORD:-devpassword}@postgres:5432/appdb
       - CART_SERVICE_URL=http://cart-service:3004
       - INVENTORY_SERVICE_URL=http://inventory-service:3005
+      - PAYMENT_SERVICE_URL=http://payment-service:3006
+      - LOG_DIR=/app/logs
+    volumes:
+      - ./logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy
@@ -105,7 +109,7 @@ services:
 
   cart-service:
     build:
-      context: ./servicesAdmin@123
+      context: ./services
       dockerfile: cart-service/Dockerfile
     environment:
       - DATABASE_URL=postgres://app:${POSTGRES_PASSWORD:-devpassword}@postgres:5432/appdb
@@ -132,6 +136,14 @@ services:
     build:
       context: ./services
       dockerfile: payment-service/Dockerfile
+    environment:
+      - DATABASE_URL=postgres://app:${POSTGRES_PASSWORD:-devpassword}@postgres:5432/appdb
+      - LOG_DIR=/app/logs
+    volumes:
+      - ./logs:/app/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks:
       - app-net
 
@@ -157,6 +169,9 @@ services:
       - DATABASE_URL=postgres://app:${POSTGRES_PASSWORD:-devpassword}@postgres:5432/appdb
       - JWT_SECRET=${JWT_SECRET:-dev-only-jwt-secret-change-me}
       - USER_SERVICE_URL=http://user-service:3001
+      - LOG_DIR=/app/logs
+    volumes:
+      - ./logs:/app/logs
     depends_on:
       postgres:
         condition: service_healthy

@@ -66,10 +66,60 @@
       <thead><tr><th scope="col">Product</th><th scope="col">Qty</th><th scope="col">Price</th></tr></thead>
       <tbody id="receipt-body"></tbody>
     </table>
+    <div class="receipt-payment" id="receipt-payment" hidden>
+      <span class="pay-method" id="receipt-method"></span>
+      <span class="status-pill status-succeeded" id="receipt-pay-status"></span>
+    </div>
     <div class="modal-actions">
       <a class="btn-primary" href="/account">View my orders</a>
       <button class="api-btn" id="receipt-close" type="button">Continue shopping</button>
     </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="pay-modal" hidden>
+  <div class="modal panel modal-card" role="dialog" aria-modal="true" aria-labelledby="pay-title">
+    <div class="modal-head">
+      <h2 id="pay-title">Pay with card</h2>
+      <span class="test-badge">TEST MODE</span>
+    </div>
+    <p class="pay-total">Total to pay: <strong id="pay-total">$0.00</strong></p>
+    <form class="pay-form" id="pay-form" novalidate>
+      <label class="field" for="pay-name">
+        <span>Cardholder name</span>
+        <input id="pay-name" type="text" autocomplete="cc-name" maxlength="60" placeholder="Name on card">
+      </label>
+      <label class="field" for="pay-number">
+        <span>Card number</span>
+        <span class="card-number-row">
+          <input id="pay-number" type="text" inputmode="numeric" autocomplete="cc-number" maxlength="23" placeholder="4242 4242 4242 4242">
+          <span class="card-brand" id="pay-brand" aria-live="polite"></span>
+        </span>
+      </label>
+      <div class="field-grid">
+        <label class="field" for="pay-exp">
+          <span>Expiry (MM/YY)</span>
+          <input id="pay-exp" type="text" inputmode="numeric" autocomplete="cc-exp" maxlength="5" placeholder="MM/YY">
+        </label>
+        <label class="field" for="pay-cvc">
+          <span>CVC</span>
+          <input id="pay-cvc" type="text" inputmode="numeric" autocomplete="cc-csc" maxlength="4" placeholder="123">
+        </label>
+      </div>
+      <p class="auth-msg" id="pay-msg" role="alert"></p>
+      <div class="test-cards">
+        <p>Test cards (click to fill the number). Any future expiry and any CVC.</p>
+        <ul>
+          <li><button class="test-card-btn" type="button" data-test-card="4242424242424242">4242 4242 4242 4242 <span>succeeds</span></button></li>
+          <li><button class="test-card-btn" type="button" data-test-card="4000000000000002">4000 0000 0000 0002 <span>declined</span></button></li>
+          <li><button class="test-card-btn" type="button" data-test-card="4000000000009995">4000 0000 0000 9995 <span>insufficient funds</span></button></li>
+        </ul>
+      </div>
+      <div class="pay-actions">
+        <button class="btn-primary" id="pay-submit" type="submit">Pay $0.00</button>
+        <button class="api-btn" id="pay-cancel" type="button">Cancel</button>
+      </div>
+    </form>
   </div>
 </div>
 

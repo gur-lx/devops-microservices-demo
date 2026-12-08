@@ -49,7 +49,7 @@ function requiresAuth(req) {
   const path = req.path;
   if (!path.startsWith('/api/') || path.startsWith('/api/auth/') || path.startsWith('/api/health/')) return false;
   if (req.method !== 'GET' && req.method !== 'HEAD') return true;
-  return path === '/api/cart' || path.startsWith('/api/cart/') || path === '/api/orders/mine';
+  return path === '/api/cart' || path.startsWith('/api/cart/') || path === '/api/orders/mine' || path === '/api/payments/mine';
 }
 
 app.use((req, res, next) => {

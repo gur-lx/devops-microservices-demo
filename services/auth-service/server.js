@@ -6,7 +6,7 @@ const crypto = require('crypto');
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { requiredEnv, wrap, createApp, addHealthRoute, startIfMain } = require('./service-kit');
+const { requiredEnv, wrap, createApp, addHealthRoute, startIfMain, appendLog } = require('./service-kit');
 
 const SERVICE = 'auth-service';
 const USER_SERVICE_URL = requiredEnv('USER_SERVICE_URL');
@@ -61,6 +61,9 @@ function tooMany(res, seconds) {
   res.set('Retry-After', String(seconds));
   return res.status(429).json({ error: `too many attempts, try again in ${Math.ceil(seconds / 60)} minute(s)` });
 }
+
+// auth.log lines never contain passwords or hashes.
+const logAuth = record => appendLog('auth.log', SERVICE, record);
 
 // ---------- helpers ----------
 // Structural email check without a backtracking regex: local@domain.tld
@@ -169,7 +172,10 @@ addHealthRoute(app, SERVICE, pool);
 app.post('/register', wrap(async (req, res) => {
   const ip = clientIp(req);
   const wait = registerLimiter.blocked(ip);
-  if (wait) return tooMany(res, wait);
+  if (wait) {
+    await logAuth({ event: 'rate_limited', action: 'register', ip });
+    return tooMany(res, wait);
+  }
 
   const { values, errors } = readRegistration(req.body);
   if (errors.length) return res.status(400).json({ error: errors.join('; ') });
@@ -190,6 +196,10 @@ app.post('/register', wrap(async (req, res) => {
     account.user_id = userId;
   }
   startSession(res, account);
+  await logAuth({
+    event: 'register', accountId: account.id, userId: account.user_id, username: account.username,
+    fullName: account.full_name, email: account.email, role: account.role, ip,
+  });
   res.status(201).json({ account: publicAccount(account) });
 }));
 
@@ -199,9 +209,13 @@ app.post('/login', wrap(async (req, res) => {
   const password = String(body.password || '');
   if (!login || !password) return res.status(400).json({ error: 'username or email and password are required' });
 
-  const key = `${login}|${clientIp(req)}`;
+  const ip = clientIp(req);
+  const key = `${login}|${ip}`;
   const wait = loginLimiter.blocked(key);
-  if (wait) return tooMany(res, wait);
+  if (wait) {
+    await logAuth({ event: 'rate_limited', action: 'login', login, ip });
+    return tooMany(res, wait);
+  }
 
   const { rows } = await pool.query(
     `SELECT ${ACCOUNT_COLS}, password_hash FROM auth_svc.accounts WHERE username = $1 OR email = $1 LIMIT 1`, [login]);
@@ -209,6 +223,7 @@ app.post('/login', wrap(async (req, res) => {
   const ok = await bcrypt.compare(password, account ? account.password_hash : DUMMY_HASH);
   if (!account || !ok) {
     loginLimiter.hit(key);
+    await logAuth({ event: 'login', login, ip, success: false });
     return res.status(401).json({ error: 'invalid username/email or password' });
   }
 
@@ -216,13 +231,15 @@ app.post('/login', wrap(async (req, res) => {
   const { rows: updated } = await pool.query(
     `UPDATE auth_svc.accounts SET last_login_at = now() WHERE id = $1 RETURNING ${ACCOUNT_COLS}`, [account.id]);
   startSession(res, updated[0]);
+  await logAuth({ event: 'login', accountId: account.id, username: account.username, email: account.email, ip, success: true });
   res.json({ account: publicAccount(updated[0]) });
 }));
 
-app.post('/logout', (req, res) => {
+app.post('/logout', wrap(async (req, res) => {
+  await logAuth({ event: 'logout', ip: clientIp(req) });
   res.clearCookie(COOKIE_NAME, COOKIE_OPTIONS);
   res.status(204).end();
-});
+}));
 
 app.get('/me', wrap(async (req, res) => {
   const token = readToken(req);
