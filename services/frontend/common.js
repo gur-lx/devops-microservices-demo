@@ -47,7 +47,7 @@
     });
     const data = res.status === 204 ? null : await res.json().catch(() => null);
     if (!res.ok) {
-      const err = new Error((data && data.error) || `request failed (HTTP ${res.status})`);
+      const err = new Error(data?.error || `request failed (HTTP ${res.status})`);
       err.status = res.status;
       throw err;
     }

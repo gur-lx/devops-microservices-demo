@@ -33,7 +33,7 @@
 
   <section class="shop-toolbar" aria-label="Filter products">
     <input class="search-input" id="search" type="search" placeholder="Search products&hellip;" maxlength="50" aria-label="Search products">
-    <div class="category-chips" id="categories" role="group" aria-label="Category"></div>
+    <fieldset class="category-chips category-fieldset" id="categories"><legend class="sr-only">Category</legend></fieldset>
     <select class="sort-select" id="sort" aria-label="Sort">
       <option value="featured">Featured</option>
       <option value="price-asc">Price: low to high</option>
@@ -57,8 +57,8 @@
   </div>
 </main>
 
-<div class="modal-backdrop" id="receipt" hidden>
-  <div class="modal panel" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+<dialog class="modal-backdrop" id="receipt" aria-labelledby="receipt-title">
+  <div class="modal panel">
     <div class="receipt-check">&#10003;</div>
     <h2 id="receipt-title">Order confirmed</h2>
     <p class="auth-sub" id="receipt-ref"></p>
@@ -75,10 +75,10 @@
       <button class="api-btn" id="receipt-close" type="button">Continue shopping</button>
     </div>
   </div>
-</div>
+</dialog>
 
-<div class="modal-backdrop" id="pay-modal" hidden>
-  <div class="modal panel modal-card" role="dialog" aria-modal="true" aria-labelledby="pay-title">
+<dialog class="modal-backdrop" id="pay-modal" aria-labelledby="pay-title">
+  <div class="modal panel modal-card">
     <div class="modal-head">
       <h2 id="pay-title">Pay with card</h2>
       <span class="test-badge">TEST MODE</span>
@@ -121,7 +121,7 @@
       </div>
     </form>
   </div>
-</div>
+</dialog>
 
 <footer id="site-footer"></footer>
 

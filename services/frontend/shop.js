@@ -35,9 +35,10 @@
     const counts = new Map();
     state.products.forEach(p => counts.set(p.category, (counts.get(p.category) || 0) + 1));
     const cats = [['All', state.products.length], ...[...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]))];
-    document.getElementById('categories').innerHTML = cats.map(([c, n]) =>
+    const chips = cats.map(([c, n]) =>
       `<button type="button" class="chip ${c === state.category ? 'is-active' : ''}" data-cat="${escapeHtml(c)}">${escapeHtml(c)} <span>${n}</span></button>`
     ).join('');
+    document.getElementById('categories').innerHTML = `<legend class="sr-only">Category</legend>${chips}`;
   }
 
   function visibleProducts() {
@@ -267,25 +268,33 @@
   function setPaySending(sending) {
     paySending = sending;
     paySubmit.disabled = sending;
-    paySubmit.textContent = sending ? 'Processing…' : `Pay ${money(state.cart ? state.cart.subtotal : 0)}`;
+    if (sending) {
+      paySubmit.textContent = 'Processing…';
+      return;
+    }
+    paySubmit.textContent = `Pay ${money(state.cart?.subtotal ?? 0)}`;
   }
 
   function openPayModal() {
-    if (!state.cart || !state.cart.items.length) return;
+    if (!state.cart?.items.length) return;
     clearPayErrors();
     document.getElementById('pay-total').textContent = money(state.cart.subtotal);
     setPaySending(false);
     updateBrand();
-    payModal.hidden = false;
+    payModal.showModal();
     payInputs.name.focus();
   }
 
   function closePayModal() {
+    if (payModal.open) payModal.close();
+  }
+
+  // Runs for every way the dialog closes (Cancel, Escape, backdrop, successful payment).
+  function resetPayForm() {
     payInputs.number.value = '';
     payInputs.cvc.value = '';
     clearPayErrors();
     updateBrand();
-    payModal.hidden = true;
   }
 
   function updateBrand() {
@@ -307,7 +316,7 @@
   function onExpiryInput(e) {
     let digits = digitsOf(payInputs.exp.value).slice(0, 4);
     if (digits.length === 1 && Number.parseInt(digits, 10) > 1) digits = `0${digits}`;
-    const deleting = e.inputType && e.inputType.startsWith('delete');
+    const deleting = e.inputType?.startsWith('delete');
     const withSlash = digits.length > 2 || (digits.length === 2 && !deleting)
       ? `${digits.slice(0, 2)}/${digits.slice(2)}`
       : digits;
@@ -398,7 +407,7 @@
     document.getElementById('receipt-body').innerHTML =
       `${rows}<tr class="total-row"><td colspan="2">Total</td><td>${money(result.total)}</td></tr>`;
     showReceiptPayment(result.payment);
-    document.getElementById('receipt').hidden = false;
+    document.getElementById('receipt').showModal();
     document.getElementById('receipt-close').focus();
   }
 
@@ -429,7 +438,7 @@
     const quantity = Math.max(1, Math.min(20, Number.parseInt(qtyInput.value, 10) || 1));
     const product = state.products.find(p => p.id === id);
     void cartAction(() => api('/api/cart', { method: 'POST', body: { productId: id, quantity } }),
-      `Added ${quantity} × ${product ? product.name : 'item'} to your cart`);
+      `Added ${quantity} × ${product?.name ?? 'item'} to your cart`);
   });
 
   cartBody.addEventListener('click', (e) => {
@@ -451,13 +460,9 @@
     document.getElementById('cart-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   const receipt = document.getElementById('receipt');
-  document.getElementById('receipt-close').addEventListener('click', () => { receipt.hidden = true; });
-  receipt.addEventListener('click', (e) => { if (e.target === receipt) receipt.hidden = true; });
-  document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    receipt.hidden = true;
-    if (!payModal.hidden) closePayModal();
-  });
+  document.getElementById('receipt-close').addEventListener('click', () => receipt.close());
+  receipt.addEventListener('click', (e) => { if (e.target === receipt) receipt.close(); });
+  // Escape closes the open <dialog> natively.
 
   payForm.addEventListener('submit', (e) => void submitPayment(e));
   payInputs.number.addEventListener('input', onNumberInput);
@@ -467,6 +472,7 @@
     payInputs.cvc.classList.remove('is-invalid');
   });
   payInputs.name.addEventListener('input', () => payInputs.name.classList.remove('is-invalid'));
+  payModal.addEventListener('close', resetPayForm);
   document.getElementById('pay-cancel').addEventListener('click', closePayModal);
   payModal.addEventListener('click', (e) => { if (e.target === payModal) closePayModal(); });
   payModal.addEventListener('click', (e) => {

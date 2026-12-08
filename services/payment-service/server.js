@@ -48,7 +48,7 @@ function luhnValid(digits) {
   let sum = 0;
   let double = false;
   for (let i = digits.length - 1; i >= 0; i--) {
-    let d = digits.charCodeAt(i) - 48;
+    let d = digits.codePointAt(i) - 48;
     if (double) {
       d *= 2;
       if (d > 9) d -= 9;
@@ -83,7 +83,7 @@ function numberError(number) {
 
 function cvcError(cvc, brand) {
   const length = brand === 'amex' ? 4 : 3;
-  if (typeof cvc !== 'string' || !new RegExp(`^\\d{${length}}$`).test(cvc)) return `security code must be ${length} digits`;
+  if (typeof cvc !== 'string' || !new RegExp(String.raw`^\d{${length}}$`).test(cvc)) return `security code must be ${length} digits`;
   return null;
 }
 

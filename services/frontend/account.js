@@ -42,7 +42,7 @@
     }
     const rows = payments.map(p => {
       const reason = p.status === 'declined' && p.failureCode
-        ? `<div class="pay-reason">${escapeHtml(String(p.failureCode).replace(/_/g, ' '))}</div>` : '';
+        ? `<div class="pay-reason">${escapeHtml(String(p.failureCode).replaceAll('_', ' '))}</div>` : '';
       return `<tr>
         <td title="${escapeHtml(fullDate(p.createdAt))}">${escapeHtml(relativeTime(p.createdAt))}</td>
         <td class="num">${money(p.amount)}</td>
