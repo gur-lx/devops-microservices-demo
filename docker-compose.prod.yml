@@ -197,25 +197,6 @@ services:
       - app-net
     <<: *restart
 
-  # Login portal database. AUTH_DB_PASSWORD, JWT_SECRET and ADMIN_PASSWORD must be set in
-  # the .env file next to this compose file on the server (never in git).
-  auth-db:
-    image: postgres:16-alpine
-    environment:
-      - POSTGRES_DB=authdb
-      - POSTGRES_USER=auth
-      - POSTGRES_PASSWORD=${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD in .env}
-    volumes:
-      - auth-db-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U auth -d authdb"]
-      interval: 10s
-      timeout: 3s
-      retries: 5
-    networks:
-      - app-net
-    restart: unless-stopped
-
   auth-service:
     image: ${REGISTRY}/auth-service:${IMAGE_TAG:-latest}
     environment:
@@ -224,16 +205,6 @@ services:
       USER_SERVICE_URL: http://user-service:3001
     depends_on:
       <<: *needs-db
-      - PGHOST=auth-db
-      - PGDATABASE=authdb
-      - PGUSER=auth
-      - PGPASSWORD=${AUTH_DB_PASSWORD:?set AUTH_DB_PASSWORD in .env}
-      - JWT_SECRET=${JWT_SECRET:?set JWT_SECRET in .env}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
-      - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@${DOMAIN:-localhost.localdomain}}
-    depends_on:
-      auth-db:
-        condition: service_healthy
     networks:
       - app-net
     <<: *restart
@@ -271,4 +242,3 @@ volumes:
   html:
   acme:
   pgdata:
-  auth-db-data:

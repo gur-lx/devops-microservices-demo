@@ -105,7 +105,7 @@ services:
 
   cart-service:
     build:
-      context: ./services
+      context: ./servicesAdmin@123
       dockerfile: cart-service/Dockerfile
     environment:
       - DATABASE_URL=postgres://app:${POSTGRES_PASSWORD:-devpassword}@postgres:5432/appdb
@@ -149,22 +149,6 @@ services:
     networks:
       - app-net
 
-  auth-db:
-    image: postgres:16-alpine
-    environment:
-      - POSTGRES_DB=authdb
-      - POSTGRES_USER=auth
-      - POSTGRES_PASSWORD=${AUTH_DB_PASSWORD:-devpassword}
-    volumes:
-      - auth-db-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U auth -d authdb"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    networks:
-      - app-net
-
   auth-service:
     build:
       context: ./services
@@ -178,17 +162,6 @@ services:
         condition: service_healthy
       user-service:
         condition: service_started
-    build: ./services/auth-service
-    environment:
-      - PGHOST=auth-db
-      - PGDATABASE=authdb
-      - PGUSER=auth
-      - PGPASSWORD=${AUTH_DB_PASSWORD:-devpassword}
-      - JWT_SECRET=${JWT_SECRET:-dev-only-secret}
-      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin-dev-password}
-    depends_on:
-      auth-db:
-        condition: service_healthy
     networks:
       - app-net
 
@@ -223,6 +196,3 @@ networks:
     driver: bridge
 volumes:
   pgdata:
-
-volumes:
-  auth-db-data:
