@@ -52,12 +52,13 @@ function addErrorHandler(app) {
 }
 
 // Run the migration (if any), then listen. Closes the server and the pool on SIGTERM.
-function start(app, { service, port, pool, migrate }) {
+function start(app, { service, port, pool, migrate, maxListeners }) {
   addErrorHandler(app);
   Promise.resolve()
     .then(() => (migrate ? migrate() : undefined))
     .then(() => {
       const server = app.listen(port, () => console.log(`${service} listening on ${port}`));
+      if (maxListeners) server.setMaxListeners(maxListeners);
       process.on('SIGTERM', () => server.close(() => (pool ? pool.end() : undefined)));
     })
     .catch(err => {
@@ -66,4 +67,12 @@ function start(app, { service, port, pool, migrate }) {
     });
 }
 
-module.exports = { requiredEnv, wrap, toId, createApp, addHealthRoute, addErrorHandler, start };
+// Start the service only when its file is the program entry point (node server.js).
+// Tests require the same file to get the app without opening a port.
+function startIfMain(mod, app, options) {
+  if (require.main !== mod) return false;
+  start(app, options);
+  return true;
+}
+
+module.exports = { requiredEnv, wrap, toId, createApp, addHealthRoute, addErrorHandler, start, startIfMain };

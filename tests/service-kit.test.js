@@ -150,3 +150,29 @@ describe('start', () => {
     expect(exit).toHaveBeenCalledWith(1);
   });
 });
+
+describe('startIfMain', () => {
+  function fakeApp() {
+    const server = { close: jest.fn(cb => cb && cb()), setMaxListeners: jest.fn() };
+    return { server, app: { use: jest.fn(), listen: jest.fn((port, cb) => { cb(); return server; }) } };
+  }
+
+  test('does nothing when the module is not the entry point', () => {
+    const { app } = fakeApp();
+    expect(kit.startIfMain({ id: 'not-main' }, app, { service: 'svc', port: 1 })).toBe(false);
+    expect(app.listen).not.toHaveBeenCalled();
+  });
+
+  test('starts the app when the module is the entry point, applying maxListeners', async () => {
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    const on = jest.spyOn(process, 'on').mockImplementation(() => process);
+    const { app, server } = fakeApp();
+    expect(kit.startIfMain(require.main, app, { service: 'svc', port: 1234, maxListeners: 30 })).toBe(true);
+    await tick();
+    await tick();
+    expect(app.listen).toHaveBeenCalledWith(1234, expect.any(Function));
+    expect(server.setMaxListeners).toHaveBeenCalledWith(30);
+    log.mockRestore();
+    on.mockRestore();
+  });
+});

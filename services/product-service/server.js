@@ -1,6 +1,6 @@
 // Product catalog, stored in PostgreSQL schema product_svc.
 const { Pool } = require('pg');
-const { requiredEnv, wrap, toId, createApp, addHealthRoute, start } = require('./service-kit');
+const { requiredEnv, wrap, toId, createApp, addHealthRoute, startIfMain } = require('./service-kit');
 
 const SERVICE = 'product-service';
 const pool = new Pool({ connectionString: requiredEnv('DATABASE_URL') });
@@ -79,9 +79,6 @@ app.get('/products/:id', wrap(async (req, res) => {
   res.json(rows[0]);
 }));
 
-// Listen only when run directly (node server.js); tests import the app instead.
-if (require.main === module) {
-  start(app, { service: SERVICE, port: process.env.PORT || 3002, pool, migrate });
-}
+startIfMain(module, app, { service: SERVICE, port: process.env.PORT || 3002, pool, migrate });
 
 module.exports = { app, pool, migrate };

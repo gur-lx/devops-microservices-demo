@@ -1,6 +1,6 @@
 // Stock levels per product, stored in PostgreSQL schema inventory_svc.
 const { Pool } = require('pg');
-const { requiredEnv, wrap, toId, createApp, addHealthRoute, start } = require('./service-kit');
+const { requiredEnv, wrap, toId, createApp, addHealthRoute, startIfMain } = require('./service-kit');
 
 const SERVICE = 'inventory-service';
 const pool = new Pool({ connectionString: requiredEnv('DATABASE_URL') });
@@ -94,9 +94,6 @@ app.post('/internal/release', wrap(async (req, res) => {
   res.json({ released: items });
 }));
 
-// Listen only when run directly (node server.js); tests import the app instead.
-if (require.main === module) {
-  start(app, { service: SERVICE, port: process.env.PORT || 3005, pool, migrate });
-}
+startIfMain(module, app, { service: SERVICE, port: process.env.PORT || 3005, pool, migrate });
 
 module.exports = { app, pool, migrate };

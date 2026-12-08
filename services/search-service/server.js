@@ -1,4 +1,5 @@
 const express = require('express');
+const { startIfMain } = require('./service-kit');
 const app = express();
 app.disable('x-powered-by');
 const PORT = process.env.PORT || 3011;
@@ -12,9 +13,6 @@ app.get('/search', (req, res) => {
   res.json({ query: q, results });
 });
 
-// Listen only when run directly (node server.js); tests import the app instead.
-if (require.main === module) {
-  app.listen(PORT, () => console.log(`search-service listening on ${PORT}`));
-}
+startIfMain(module, app, { service: 'search-service', port: PORT });
 
 module.exports = { app };

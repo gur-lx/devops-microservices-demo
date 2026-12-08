@@ -1,4 +1,5 @@
 const express = require('express');
+const { startIfMain } = require('./service-kit');
 const app = express();
 app.disable('x-powered-by');
 const PORT = process.env.PORT || 3006;
@@ -28,9 +29,6 @@ app.post('/payments', (req, res) => {
   res.status(201).json(payment);
 });
 
-// Listen only when run directly (node server.js); tests import the app instead.
-if (require.main === module) {
-  app.listen(PORT, () => console.log(`payment-service listening on ${PORT}`));
-}
+startIfMain(module, app, { service: 'payment-service', port: PORT });
 
 module.exports = { app };

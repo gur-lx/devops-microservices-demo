@@ -6,7 +6,7 @@
 //   4. clear the cart
 const crypto = require('crypto');
 const { Pool } = require('pg');
-const { requiredEnv, wrap, toId, createApp, addHealthRoute, start } = require('./service-kit');
+const { requiredEnv, wrap, toId, createApp, addHealthRoute, startIfMain } = require('./service-kit');
 
 const SERVICE = 'order-service';
 const CART_SERVICE_URL = requiredEnv('CART_SERVICE_URL');
@@ -132,9 +132,6 @@ app.post('/orders/checkout', wrap(async (req, res) => {
   res.status(201).json({ checkoutRef, total, orders });
 }));
 
-// Listen only when run directly (node server.js); tests import the app instead.
-if (require.main === module) {
-  start(app, { service: SERVICE, port: process.env.PORT || 3003, pool, migrate });
-}
+startIfMain(module, app, { service: SERVICE, port: process.env.PORT || 3003, pool, migrate });
 
 module.exports = { app, pool, migrate };

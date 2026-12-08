@@ -2,7 +2,7 @@
 // The caller's user id comes from the X-User-Id header, which only the API gateway sets
 // (after verifying the session cookie). Product names and prices are read from product-service.
 const { Pool } = require('pg');
-const { requiredEnv, wrap, toId, createApp, addHealthRoute, start } = require('./service-kit');
+const { requiredEnv, wrap, toId, createApp, addHealthRoute, startIfMain } = require('./service-kit');
 
 const SERVICE = 'cart-service';
 const PRODUCT_SERVICE_URL = requiredEnv('PRODUCT_SERVICE_URL');
@@ -116,9 +116,6 @@ app.delete('/cart', requireUser, wrap(async (req, res) => {
   res.json(EMPTY_CART);
 }));
 
-// Listen only when run directly (node server.js); tests import the app instead.
-if (require.main === module) {
-  start(app, { service: SERVICE, port: process.env.PORT || 3004, pool, migrate });
-}
+startIfMain(module, app, { service: SERVICE, port: process.env.PORT || 3004, pool, migrate });
 
 module.exports = { app, pool, migrate };
