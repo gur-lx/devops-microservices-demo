@@ -3,56 +3,78 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Access management · Microservices DevOps Dashboard</title>
-<link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="admin.css">
-<script src="theme-init.js"></script>
+<title>Admin &mdash; DevOps Store</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/admin.css">
+<script src="/theme.js"></script>
 </head>
 <body>
-
 <div class="bg-grid"></div>
-
 <header class="topbar">
-  <a class="brand brand-link" href="/">
-    <span class="brand-mark">&lt;/&gt;</span>
-    <div>
-      <h1>Access management</h1>
-      <p class="tagline">Who can sign in, who can read the documentation, and who is an admin</p>
-    </div>
-  </a>
-  <div class="topbar-actions">
-    <div class="session-slot" id="session-slot"></div>
-    <a class="pipeline-chip pipeline-chip-link" href="/">&larr; Dashboard</a>
-  </div>
+  <a class="brand brand-link" href="/" data-brand="DevOps Store" data-tagline="administration">DevOps Store</a>
+  <nav class="site-nav" id="site-nav" aria-label="Main"></nav>
+  <div class="topbar-actions" id="auth-area"></div>
 </header>
-
-<main class="admin-main">
-  <section class="panel">
-    <h2><span class="section-icon">&#128273;</span> Users <span class="pill" id="user-count">loading…</span></h2>
-    <p class="admin-note" id="admin-note"></p>
-    <div class="admin-table-wrap">
-      <table class="data-table admin-table">
-        <thead>
-          <tr>
-            <th scope="col">User</th>
-            <th scope="col">Role</th>
-            <th scope="col">Documentation</th>
-            <th scope="col">Account</th>
-            <th scope="col">Last sign-in</th>
-            <th scope="col"><span class="visually-hidden">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody id="user-rows">
-          <tr><td colspan="6" class="loading-row">Loading users…</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <output class="auth-message" id="admin-message" aria-live="polite"></output>
+<main class="account-main">
+  <section class="panel" id="admin-denied" hidden>
+    <h2>Admins only</h2>
+    <p class="muted">Your account does not have permission to manage accounts. Ask an administrator to change your role.</p>
+    <a class="btn-primary" href="/">Back to the dashboard</a>
   </section>
+  <div class="admin-content" id="admin-content" hidden>
+    <section class="stats-row" aria-label="Account statistics">
+      <div class="stat-tile"><span class="stat-value" id="st-accounts">0</span><span class="stat-label">accounts</span></div>
+      <div class="stat-tile"><span class="stat-value" id="st-admins">0</span><span class="stat-label">admins</span></div>
+      <div class="stat-tile"><span class="stat-value" id="st-customers">0</span><span class="stat-label">customers</span></div>
+      <div class="stat-tile"><span class="stat-value" id="st-new">0</span><span class="stat-label">new in 24 h</span></div>
+      <div class="stat-tile"><span class="stat-value" id="st-logins">0</span><span class="stat-label">sign-ins in 24 h</span></div>
+    </section>
+    <section class="panel">
+      <h2>Accounts</h2>
+      <form class="admin-toolbar" id="search-form">
+        <label class="admin-search" for="search-input">
+          <span class="sr-only">Search accounts</span>
+          <input class="search-input" id="search-input" type="search" placeholder="Search username, name or email" maxlength="100">
+        </label>
+        <button class="api-btn" type="submit">Search</button>
+        <output class="muted" id="result-count" for="search-input"></output>
+      </form>
+      <div class="admin-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Username</th>
+              <th scope="col">Full name</th>
+              <th scope="col">Email</th>
+              <th scope="col">Role</th>
+              <th scope="col">Created</th>
+              <th scope="col">Last sign-in</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="accounts-body"><tr><td colspan="7" class="empty-row">Loading&hellip;</td></tr></tbody>
+        </table>
+      </div>
+      <div class="admin-pager">
+        <button class="api-btn" id="prev-btn" type="button">Previous</button>
+        <output class="muted" id="page-info" for="prev-btn next-btn"></output>
+        <button class="api-btn" id="next-btn" type="button">Next</button>
+      </div>
+    </section>
+  </div>
 </main>
-
-<script src="portal.js"></script>
-<script src="admin.js"></script>
-<script src="session.js"></script>
+<dialog class="admin-dialog" id="delete-dialog" aria-labelledby="delete-title">
+  <form method="dialog">
+    <h2 id="delete-title">Delete account?</h2>
+    <p id="delete-text" class="muted"></p>
+    <div class="admin-dialog-actions">
+      <button class="api-btn" value="cancel" type="submit">Cancel</button>
+      <button class="admin-danger" id="delete-confirm" value="confirm" type="submit">Delete</button>
+    </div>
+  </form>
+</dialog>
+<footer id="site-footer"></footer>
+<script src="/common.js"></script>
+<script src="/admin.js"></script>
 </body>
 </html>

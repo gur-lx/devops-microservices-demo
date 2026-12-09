@@ -16,6 +16,11 @@ const COOKIE_NAME = 'sid';
 const BCRYPT_ROUNDS = 10;
 const USERNAME_RE = /^[a-z0-9_.-]{3,30}$/;
 const NAME_MAX = 60;
+const ROLES = ['customer', 'admin'];
+// Usernames (comma-separated, case-insensitive) that become admins when they register or sign in.
+// An admin can also be created in SQL: UPDATE auth_svc.accounts SET role='admin' WHERE username='...'
+const ADMIN_USERNAMES = new Set(String(process.env.ADMIN_USERNAMES || '')
+  .split(',').map(n => n.trim().toLowerCase()).filter(Boolean));
 
 if (JWT_SECRET.length < 16) {
   console.error('JWT_SECRET must be at least 16 characters');
@@ -166,6 +171,33 @@ async function insertAccount({ username, email, fullName, password }) {
   return rows[0];
 }
 
+// Promote bootstrap admins before the session starts, so the JWT carries role 'admin'.
+async function applyBootstrapRole(account) {
+  if (!ADMIN_USERNAMES.has(account.username) || account.role === 'admin') return;
+  await pool.query("UPDATE auth_svc.accounts SET role = 'admin' WHERE id = $1", [account.id]);
+  account.role = 'admin';
+}
+// Verifies the session token and re-reads the CURRENT role from the database,
+// so a demoted admin loses access immediately even while their JWT is still valid.
+async function requireAdmin(req, res, next) {
+  try {
+    const token = readToken(req);
+    if (!token) return res.status(401).json({ error: 'not signed in' });
+    let claims;
+    try {
+      claims = jwt.verify(token, JWT_SECRET);
+    } catch {
+      return res.status(401).json({ error: 'session expired, please sign in again' });
+    }
+    const { rows } = await pool.query(`SELECT ${ACCOUNT_COLS} FROM auth_svc.accounts WHERE id = $1`, [Number(claims.sub)]);
+    if (!rows.length) return res.status(401).json({ error: 'account no longer exists' });
+    if (rows[0].role !== 'admin') return res.status(403).json({ error: 'admin only' });
+    req.admin = rows[0];
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
 // ---------- routes ----------
 addHealthRoute(app, SERVICE, pool);
 
@@ -190,6 +222,7 @@ app.post('/register', wrap(async (req, res) => {
     return res.status(409).json({ error: `this ${field} is already registered` });
   }
 
+  await applyBootstrapRole(account);
   const userId = await createProfile(values.fullName || values.username);
   if (userId) {
     await pool.query('UPDATE auth_svc.accounts SET user_id = $1 WHERE id = $2', [userId, account.id]);
@@ -230,6 +263,7 @@ app.post('/login', wrap(async (req, res) => {
   loginLimiter.clear(key);
   const { rows: updated } = await pool.query(
     `UPDATE auth_svc.accounts SET last_login_at = now() WHERE id = $1 RETURNING ${ACCOUNT_COLS}`, [account.id]);
+  await applyBootstrapRole(updated[0]);
   startSession(res, updated[0]);
   await logAuth({ event: 'login', accountId: account.id, username: account.username, email: account.email, ip, success: true });
   res.json({ account: publicAccount(updated[0]) });
@@ -260,6 +294,62 @@ app.get('/accounts/count', wrap(async (req, res) => {
   res.json(rows[0]);
 }));
 
+// ---------- admin ----------
+const parseId = value => (/^\d{1,9}$/.test(String(value)) ? Number(value) : null);
+// Escape LIKE wildcards (\ % _) so the search text is matched literally; '$&' is the matched character.
+const LIKE_ESCAPE = String.raw`\$&`;
+const likePattern = q => `%${q.replaceAll(/[\\%_]/g, LIKE_ESCAPE)}%`;
+function pageParam(value, fallback, max) {
+  const n = Number.parseInt(value, 10);
+  if (Number.isNaN(n) || n < 0) return fallback;
+  return Math.min(n, max);
+}
+app.get('/admin/accounts', requireAdmin, wrap(async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 100);
+  const limit = Math.max(1, pageParam(req.query.limit, 50, 100));
+  const offset = pageParam(req.query.offset, 0, 1_000_000);
+  const where = q ? 'WHERE username ILIKE $1 OR email ILIKE $1 OR full_name ILIKE $1' : '';
+  const filter = q ? [likePattern(q)] : [];
+  const { rows: counted } = await pool.query(`SELECT count(*)::int AS total FROM auth_svc.accounts ${where}`, filter);
+  const { rows } = await pool.query(
+    `SELECT ${ACCOUNT_COLS} FROM auth_svc.accounts ${where}
+     ORDER BY created_at DESC, id DESC LIMIT $${filter.length + 1} OFFSET $${filter.length + 2}`,
+    [...filter, limit, offset]);
+  res.json({ total: counted[0].total, accounts: rows.map(publicAccount) });
+}));
+app.patch('/admin/accounts/:id', requireAdmin, wrap(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (id === null) return res.status(400).json({ error: 'invalid account id' });
+  const role = String(req.body?.role || '');
+  if (!ROLES.includes(role)) return res.status(400).json({ error: `role must be one of: ${ROLES.join(', ')}` });
+  if (id === req.admin.id) return res.status(400).json({ error: 'you cannot change your own role' });
+  const { rows: found } = await pool.query(`SELECT ${ACCOUNT_COLS} FROM auth_svc.accounts WHERE id = $1`, [id]);
+  if (!found.length) return res.status(404).json({ error: 'account not found' });
+  const { rows } = await pool.query(
+    `UPDATE auth_svc.accounts SET role = $1 WHERE id = $2 RETURNING ${ACCOUNT_COLS}`, [role, id]);
+  await logAuth({ event: 'role_change', by: req.admin.username, accountId: id, from: found[0].role, to: role });
+  res.json(publicAccount(rows[0]));
+}));
+// Removes only the auth account. The user-service profile and the account's orders are kept.
+app.delete('/admin/accounts/:id', requireAdmin, wrap(async (req, res) => {
+  const id = parseId(req.params.id);
+  if (id === null) return res.status(400).json({ error: 'invalid account id' });
+  if (id === req.admin.id) return res.status(400).json({ error: 'you cannot delete your own account' });
+  const { rows } = await pool.query('DELETE FROM auth_svc.accounts WHERE id = $1 RETURNING username', [id]);
+  if (!rows.length) return res.status(404).json({ error: 'account not found' });
+  await logAuth({ event: 'account_delete', by: req.admin.username, accountId: id, username: rows[0].username });
+  res.status(204).end();
+}));
+app.get('/admin/stats', requireAdmin, wrap(async (req, res) => {
+  const { rows } = await pool.query(`
+    SELECT count(*)::int AS accounts,
+           (count(*) FILTER (WHERE role = 'admin'))::int AS admins,
+           (count(*) FILTER (WHERE role <> 'admin'))::int AS customers,
+           (count(*) FILTER (WHERE created_at > now() - interval '24 hours'))::int AS "newLast24h",
+           (count(*) FILTER (WHERE last_login_at > now() - interval '24 hours'))::int AS "loginsLast24h"
+    FROM auth_svc.accounts`);
+  res.json(rows[0]);
+}));
 startIfMain(module, app, { service: SERVICE, port: process.env.PORT || 3009, pool, migrate });
 
 module.exports = { app, pool, migrate };

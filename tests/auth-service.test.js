@@ -11,6 +11,7 @@ const ENV = {
   DATABASE_URL: 'postgres://test',
   USER_SERVICE_URL: 'http://user',
   JWT_SECRET: 'test-secret-0123456789abcdef',
+  ADMIN_USERNAMES: ' Boss ,, root ',
 };
 const { app, pool, migrate } = loadService('auth-service', ENV);
 
@@ -419,5 +420,209 @@ describe('auth.log', () => {
     fs.rmSync(logFile, { force: true });
     expect((await register(GOOD(), ip)).status).toBe(429);
     expect(readLog()).toEqual([expect.objectContaining({ event: 'rate_limited', action: 'register', ip })]);
+  });
+});
+
+describe('admin bootstrap via ADMIN_USERNAMES', () => {
+  const claimsOf = res => JSON.parse(Buffer.from(decodeURIComponent(res.headers['set-cookie'][0].split(';')[0].slice(4)).split('.')[1], 'base64url').toString());
+  test('register promotes a listed username (case-insensitive) before the session starts', async () => {
+    stubInsertOk();
+    mockFetch([['POST', '/users', async () => ({ status: 201, body: { id: 12 } })]]);
+    const res = await register(GOOD({ username: 'BOSS' }));
+    expect(res.status).toBe(201);
+    expect(res.body.account.role).toBe('admin');
+    expect(claimsOf(res).role).toBe('admin');
+    const update = pool.calls.find(c => c.sql.includes("SET role = 'admin'"));
+    expect(update.params).toEqual([5]);
+  });
+  test('register leaves other usernames as customers', async () => {
+    stubInsertOk();
+    mockFetch([['POST', '/users', async () => ({ status: 201, body: { id: 12 } })]]);
+    const res = await register(GOOD({ username: 'someone' }));
+    expect(res.body.account.role).toBe('customer');
+    expect(claimsOf(res).role).toBe('customer');
+    expect(pool.calls.some(c => c.sql.includes("SET role = 'admin'"))).toBe(false);
+  });
+  const stubLogin = role => {
+    pool.on('FROM auth_svc.accounts WHERE username = $1', ([l]) => [accountRow({ username: l, password_hash: HASH, role })]);
+    pool.on('UPDATE auth_svc.accounts SET last_login_at', () => [accountRow({ username: 'root', role })]);
+  };
+  test('login promotes a listed username', async () => {
+    stubLogin('customer');
+    const res = await request(app).post('/login').set('X-Real-IP', nextIp()).send({ login: 'root', password: 'Test12345' });
+    expect(res.body.account.role).toBe('admin');
+    expect(claimsOf(res).role).toBe('admin');
+    expect(pool.calls.filter(c => c.sql.includes("SET role = 'admin'"))).toHaveLength(1);
+  });
+  test('login of an existing admin does not write again', async () => {
+    stubLogin('admin');
+    const res = await request(app).post('/login').set('X-Real-IP', nextIp()).send({ login: 'root', password: 'Test12345' });
+    expect(res.body.account.role).toBe('admin');
+    expect(pool.calls.some(c => c.sql.includes("SET role = 'admin'"))).toBe(false);
+  });
+});
+describe('admin endpoints', () => {
+  const jwt = require('jsonwebtoken');
+  const tokenFor = (id, over = {}) => jwt.sign({ sub: String(id), uid: 1, username: 'u', role: 'admin', ...over }, ENV.JWT_SECRET, { expiresIn: '1h' });
+  const as = (id = 1) => ({ Cookie: `sid=${tokenFor(id)}` });
+  // Current role in the DB by account id (the JWT claim is deliberately ignored).
+  const roles = { 1: 'admin', 2: 'customer', 3: 'customer' };
+  beforeEach(() => {
+    roles[1] = 'admin';
+    pool.on(/^SELECT .*FROM auth_svc.accounts WHERE id = \$1/s, ([id]) => (roles[id]
+      ? [accountRow({ id, username: `u${id}`, role: roles[id] })] : []));
+  });
+  const routes = [
+    ['get', '/admin/accounts'],
+    ['patch', '/admin/accounts/2'],
+    ['delete', '/admin/accounts/2'],
+    ['get', '/admin/stats'],
+  ];
+  describe.each(routes)('%s %s access control', (method, url) => {
+    test('no token -> 401', async () => {
+      expect((await request(app)[method](url)).status).toBe(401);
+    });
+    test('invalid token -> 401', async () => {
+      const res = await request(app)[method](url).set('Authorization', 'Bearer nope');
+      expect(res.status).toBe(401);
+      expect(res.body.error).toMatch(/session expired/);
+    });
+    test('deleted account -> 401', async () => {
+      const res = await request(app)[method](url).set(as(99));
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({ error: 'account no longer exists' });
+    });
+    test('customer -> 403', async () => {
+      const res = await request(app)[method](url).set(as(2)).send({ role: 'admin' });
+      expect(res.status).toBe(403);
+      expect(res.body).toEqual({ error: 'admin only' });
+    });
+    test('a demoted admin loses access even with an admin JWT', async () => {
+      pool.on('count(*)::int AS total', () => [{ total: 0 }]);
+      pool.on('UPDATE auth_svc.accounts SET role = $1', ([role, id]) => [accountRow({ id, role })]);
+      pool.on('DELETE FROM auth_svc.accounts', () => [{ username: 'x' }]);
+      pool.on('newLast24h', () => [{}]);
+      expect((await request(app)[method](url).set('Authorization', `Bearer ${tokenFor(1)}`).send({ role: 'customer' })).status).not.toBe(403);
+      roles[1] = 'customer';
+      expect((await request(app)[method](url).set('Authorization', `Bearer ${tokenFor(1)}`).send({ role: 'customer' })).status).toBe(403);
+    });
+  });
+  test('a database error in the guard -> 500', async () => {
+    pool.reset();
+    pool.on('WHERE id = $1', () => new Error('db down'));
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    expect((await request(app).get('/admin/stats').set(as(1))).status).toBe(500);
+  });
+  describe('GET /admin/accounts', () => {
+    const stubList = () => {
+      pool.on('count(*)::int AS total', () => [{ total: 7 }]);
+      pool.on('ORDER BY created_at DESC', () => [accountRow({ id: 3 }), accountRow({ id: 2 })]);
+    };
+    test('defaults: limit 50, offset 0, newest first, public fields only', async () => {
+      stubList();
+      const res = await request(app).get('/admin/accounts').set(as(1));
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(7);
+      expect(res.body.accounts).toHaveLength(2);
+      expect(res.body.accounts[0]).toMatchObject({ id: 3, username: 'alice', role: 'customer' });
+      expect(res.body.accounts[0].password_hash).toBeUndefined();
+      const list = pool.calls.find(c => c.sql.includes('ORDER BY created_at DESC'));
+      expect(list.sql).not.toContain('ILIKE');
+      expect(list.sql).toContain('LIMIT $1 OFFSET $2');
+      expect(list.params).toEqual([50, 0]);
+    });
+    test('search is passed to SQL as an escaped ILIKE pattern, with limit and offset', async () => {
+      stubList();
+      await request(app).get('/admin/accounts').query({ q: ' 50%_x ', limit: '10', offset: '20' }).set(as(1));
+      const list = pool.calls.find(c => c.sql.includes('ORDER BY created_at DESC'));
+      expect(list.sql).toMatch(/username ILIKE \$1 OR email ILIKE \$1 OR full_name ILIKE \$1/);
+      expect(list.sql).toContain('LIMIT $2 OFFSET $3');
+      expect(list.params).toEqual(['%50\\%\\_x%', 10, 20]);
+      const count = pool.calls.find(c => c.sql.includes('count(*)::int AS total'));
+      expect(count.params).toEqual(['%50\\%\\_x%']);
+    });
+    test.each([
+      [{ limit: '1000' }, [100, 0]],
+      [{ limit: '0' }, [1, 0]],
+      [{ limit: 'abc', offset: '-5' }, [50, 0]],
+    ])('limit/offset %j are clamped', async (query, expected) => {
+      stubList();
+      await request(app).get('/admin/accounts').query(query).set(as(1));
+      expect(pool.calls.find(c => c.sql.includes('ORDER BY created_at DESC')).params).toEqual(expected);
+    });
+  });
+  describe('PATCH /admin/accounts/:id', () => {
+    const patch = (id, body, who = 1) => request(app).patch(`/admin/accounts/${id}`).set(as(who)).send(body);
+    beforeEach(() => {
+      pool.on('UPDATE auth_svc.accounts SET role = $1', ([role, id]) => [accountRow({ id, role })]);
+    });
+    test('changes the role and returns the account', async () => {
+      const res = await patch(2, { role: 'admin' });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ id: 2, role: 'admin' });
+      expect(pool.calls.find(c => c.sql.includes('SET role = $1')).params).toEqual(['admin', 2]);
+    });
+    test.each([[{ role: 'root' }], [{}], [undefined]])('invalid role %j -> 400', async body => {
+      const res = await patch(2, body);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/role must be one of/);
+    });
+    test('an admin cannot change their own role', async () => {
+      const res = await patch(1, { role: 'customer' });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/own role/);
+      expect(pool.calls.some(c => c.sql.includes('SET role = $1'))).toBe(false);
+    });
+    test('unknown account -> 404', async () => {
+      expect((await patch(77, { role: 'admin' })).status).toBe(404);
+    });
+    test('non-numeric id -> 400', async () => {
+      expect((await patch('abc', { role: 'admin' })).status).toBe(400);
+    });
+  });
+  describe('DELETE /admin/accounts/:id', () => {
+    const del = (id, who = 1) => request(app).delete(`/admin/accounts/${id}`).set(as(who));
+    test('deletes and returns 204', async () => {
+      pool.on('DELETE FROM auth_svc.accounts', ([id]) => [{ username: `u${id}` }]);
+      const res = await del(2);
+      expect(res.status).toBe(204);
+      expect(pool.calls.find(c => c.sql.startsWith('DELETE')).params).toEqual([2]);
+    });
+    test('an admin cannot delete themselves', async () => {
+      const res = await del(1);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toMatch(/own account/);
+      expect(pool.calls.some(c => c.sql.startsWith('DELETE'))).toBe(false);
+    });
+    test('unknown account -> 404', async () => {
+      expect((await del(77)).status).toBe(404);
+    });
+    test('non-numeric id -> 400', async () => {
+      expect((await del('x1')).status).toBe(400);
+    });
+  });
+  describe('GET /admin/stats', () => {
+    test('returns the counters', async () => {
+      const stats = { accounts: 4, admins: 1, customers: 3, newLast24h: 2, loginsLast24h: 3 };
+      pool.on('newLast24h', () => [stats]);
+      const res = await request(app).get('/admin/stats').set(as(1));
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual(stats);
+      expect(pool.calls.at(-1).sql).toContain('last_login_at');
+    });
+  });
+  describe('auth.log', () => {
+    const logFile = path.join(LOG_DIR, 'auth.log');
+    const readLog = () => fs.readFileSync(logFile, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    beforeEach(() => fs.rmSync(logFile, { force: true }));
+    test('role changes and deletions are logged', async () => {
+      pool.on('UPDATE auth_svc.accounts SET role = $1', ([role, id]) => [accountRow({ id, role })]);
+      pool.on('DELETE FROM auth_svc.accounts', () => [{ username: 'gone' }]);
+      await request(app).patch('/admin/accounts/2').set(as(1)).send({ role: 'admin' });
+      await request(app).delete('/admin/accounts/3').set(as(1));
+      const lines = readLog();
+      expect(lines[0]).toMatchObject({ event: 'role_change', by: 'u1', accountId: 2, from: 'customer', to: 'admin' });
+      expect(lines[1]).toMatchObject({ event: 'account_delete', by: 'u1', accountId: 3, username: 'gone' });
+    });
   });
 });

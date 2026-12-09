@@ -216,6 +216,7 @@ services:
       <<: *database-url
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       USER_SERVICE_URL: http://user-service:3001
+      ADMIN_USERNAMES: ${ADMIN_USERNAMES:-}
       LOG_DIR: /app/logs
     volumes: *logs
     depends_on:
