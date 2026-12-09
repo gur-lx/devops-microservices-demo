@@ -18,10 +18,17 @@ letsencrypt_email: gurpiyar656@gmail.com
 registry_host: docker.io
 # postgres_password and jwt_secret are required by templates/env.j2. Jenkins passes them
 # from the 'postgres-password' and 'jwt-secret' credentials (-e @file); never store them here.
-# Daily S3 backup (playbook-backup.yml)
-backup_s3_bucket: "my-app-backups-1"
+# Daily backup of the shared PostgreSQL database + logs (playbook-backup.yml).
+# Secrets (backup_google_chat_webhook_url) are NOT stored here: pass them with
+#   -e backup_google_chat_webhook_url=... (or -e @file) when running the playbook.
+backup_user: ubuntu             # OS user that runs the cron job; must be in the docker group
+backup_deploy_path: /var/www/html/microservices-devops.app/devops-microservices-demo   # holds docker-compose.yml, logs/, backups/
+backup_s3_bucket: ""            # empty = local-only backups (no AWS CLI installed, no upload)
 backup_s3_prefix: backups
+backup_keep_days: 3             # local retention
 backup_cron_hour: "7"           # server time (UTC on EC2 by default)
 backup_cron_minute: "0"
-backup_local_keep_days: 3
-backup_sns_topic_arn: "arn:aws:sns:us-east-1:905221883480:backup-alerts"
+backup_notify_success: false    # also alert when a backup succeeds
+backup_sns_topic_arn: ""        # optional, e.g. arn:aws:sns:us-east-1:<account>:backup-alerts
+backup_install_dir: /usr/local/lib/app-backup
+backup_log_file: /var/log/app-backup.log

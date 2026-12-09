@@ -1,26 +1,29 @@
 ---
-# Installs scripts/backup-to-s3.sh on the deploy server and schedules it
-# daily via cron. Set backup_s3_bucket in vars.yml first.
+# Installs the backup scripts on the deploy hosts and schedules a daily backup
+# of the shared PostgreSQL database (appdb) and the logs folder.
 #
-# The EC2 instance needs an IAM role allowing s3:PutObject on
-# arn:aws:s3:::<bucket>/<prefix>/* — see ansible/README.md.
+#   ansible-playbook playbook-backup.yml                       # local-only backups
+#   ansible-playbook playbook-backup.yml -e backup_s3_bucket=my-bucket \
+#       -e backup_google_chat_webhook_url="$WEBHOOK"          # S3 + Google Chat alerts
+#
+# Settings live in vars.yml. The Google Chat webhook is a secret: pass it with
+# -e only; it is written to /etc/default/app-backup (0600) and nowhere else.
+# With a bucket configured the host needs an IAM role allowing
+# s3:PutObject/GetObject/ListBucket (see ansible/README.md).
 - hosts: deploy_server
   become: true
   vars_files:
     - vars.yml
-
+  vars:
+    backup_google_chat_webhook_url: ""
   tasks:
-    - name: Fail early if the bucket isn't configured
-      assert:
-        that: backup_s3_bucket is defined and backup_s3_bucket | length > 0
-        fail_msg: "Set backup_s3_bucket in ansible/vars.yml"
-
-    - name: Install backup dependencies
+    - name: Install base tools
       apt:
         name:
-          - unzip
           - curl
+          - unzip
           - util-linux   # flock
+          - python3
         state: present
         update_cache: true
 
@@ -29,67 +32,108 @@
       register: aws_check
       changed_when: false
       failed_when: false
+      when: backup_s3_bucket | length > 0 or backup_sns_topic_arn | length > 0
 
     - name: Install AWS CLI v2
       shell: |
         set -e
-        cd /tmp
+        cd "$(mktemp -d)"
         curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m).zip" -o awscliv2.zip
         unzip -qo awscliv2.zip
         ./aws/install --update
-        rm -rf aws awscliv2.zip
       args:
         executable: /bin/bash
-      when: aws_check.rc != 0
+      when: aws_check is not skipped and aws_check.rc != 0
 
-    - name: Install backup script
-      copy:
-        src: ../scripts/backup-to-s3.sh
-        dest: /usr/local/bin/backup-to-s3.sh
+    - name: Create script directory
+      file:
+        path: "{{ backup_install_dir }}"
+        state: directory
         owner: root
         group: root
         mode: "0755"
 
-    - name: Install alert wrapper
+    - name: Install backup scripts
       copy:
-        src: ../scripts/backup-with-alert.sh
-        dest: /usr/local/bin/backup-with-alert.sh
+        src: "../scripts/{{ item }}"
+        dest: "{{ backup_install_dir }}/{{ item }}"
         owner: root
         group: root
         mode: "0755"
+      loop:
+        - backup.sh
+        - restore.sh
+        - backup-with-alert.sh
 
-    - name: Write backup config
+    - name: Create backups directory
+      file:
+        path: "{{ backup_deploy_path }}/backups"
+        state: directory
+        owner: "{{ backup_user }}"
+        group: "{{ backup_user }}"
+        mode: "0700"
+
+    - name: Create backup log file
+      file:
+        path: "{{ backup_log_file }}"
+        state: touch
+        owner: "{{ backup_user }}"
+        group: "{{ backup_user }}"
+        mode: "0640"
+        modification_time: preserve
+        access_time: preserve
+
+    - name: Write backup settings
       copy:
-        dest: /etc/backup-to-s3.conf
-        owner: root
-        group: root
+        dest: /etc/default/app-backup
+        owner: "{{ backup_user }}"
+        group: "{{ backup_user }}"
         mode: "0600"
         content: |
-          S3_BUCKET="{{ backup_s3_bucket }}"
-          S3_PREFIX="{{ backup_s3_prefix }}"
-          BACKUP_PATHS="{{ deploy_path }}"
-          DOCKER_VOLUMES="auto"
-          COMPOSE_PROJECT="{{ deploy_path | basename }}"
-          LOCAL_KEEP_DAYS="{{ backup_local_keep_days }}"
-          SNS_TOPIC_ARN="{{ backup_sns_topic_arn }}"
+          DEPLOY_PATH={{ backup_deploy_path | quote }}
+          BACKUP_DIR={{ (backup_deploy_path + '/backups') | quote }}
+          S3_BUCKET={{ backup_s3_bucket | quote }}
+          S3_PREFIX={{ backup_s3_prefix | quote }}
+          KEEP_DAYS={{ backup_keep_days | string | quote }}
+          SNS_TOPIC_ARN={{ backup_sns_topic_arn | quote }}
+          GOOGLE_CHAT_WEBHOOK_URL={{ backup_google_chat_webhook_url | quote }}
+          BACKUP_NOTIFY_SUCCESS={{ '1' if backup_notify_success | bool else '0' }}
+      no_log: true
 
     - name: Schedule daily backup
       cron:
-        name: "daily backup to s3"
-        user: root
+        name: "daily app backup"
+        user: "{{ backup_user }}"
         minute: "{{ backup_cron_minute }}"
         hour: "{{ backup_cron_hour }}"
-        job: "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin /usr/local/bin/{{ 'backup-with-alert.sh' if backup_sns_topic_arn else 'backup-to-s3.sh' }} >> /var/log/backup-to-s3.log 2>&1"
+        job: "PATH=/usr/local/bin:/usr/bin:/bin {{ backup_install_dir }}/backup-with-alert.sh >> {{ backup_log_file }} 2>&1"
 
     - name: Rotate the backup log
       copy:
-        dest: /etc/logrotate.d/backup-to-s3
+        dest: /etc/logrotate.d/app-backup
         mode: "0644"
         content: |
-          /var/log/backup-to-s3.log {
+          {{ backup_log_file }} {
             weekly
             rotate 8
             compress
             missingok
             notifempty
+            create 0640 {{ backup_user }} {{ backup_user }}
           }
+
+    # Remove leftovers of the old auth-db based backup (idempotent).
+    - name: Remove the old root cron entry
+      cron:
+        name: "daily backup to s3"
+        user: root
+        state: absent
+
+    - name: Remove old scripts and config
+      file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /usr/local/bin/backup-to-s3.sh
+        - /usr/local/bin/backup-with-alert.sh
+        - /etc/backup-to-s3.conf
