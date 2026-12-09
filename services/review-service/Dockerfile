@@ -9,7 +9,9 @@ COPY review-service/package.json review-service/package-lock.json ./
 # npm/npx/yarn are only needed for this install step. Their bundled dependencies carry CVEs and the
 # container runs `node server.js`, so remove them from the final image.
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force \
- && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 COPY review-service/server.js shared/service-kit.js ./
 ENV PORT=3008
 EXPOSE 3008
