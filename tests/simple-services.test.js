@@ -87,3 +87,20 @@ describe('search-service', () => {
     expect((await request(app).get('/search?q=zzz')).body.results).toEqual([]);
   });
 });
+describe.each([
+  ['notification-service', '/notifications'],
+  ['review-service', '/reviews'],
+  ['shipping-service', '/shipments'],
+  ['search-service', '/search'],
+])('%s metrics', (dir, route) => {
+  test('GET /metrics exposes request metrics for the service', async () => {
+    const app = load(dir);
+    await request(app).get(route);
+    const res = await request(app).get('/metrics');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/^text\/plain; version=0\.0\.4/);
+    expect(res.text).toContain(`http_requests_total{service="${dir}",method="GET",route="${route}",status="200"} 1`);
+    expect(res.text).toContain('http_request_duration_seconds_bucket');
+    expect(res.text).toContain(`process_uptime_seconds{service="${dir}"}`);
+  });
+});

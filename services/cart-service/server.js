@@ -8,7 +8,7 @@ const SERVICE = 'cart-service';
 const PRODUCT_SERVICE_URL = requiredEnv('PRODUCT_SERVICE_URL');
 const MAX_QTY = 20;
 const pool = new Pool({ connectionString: requiredEnv('DATABASE_URL') });
-const app = createApp();
+const app = createApp({ service: SERVICE });
 const EMPTY_CART = Object.freeze({ items: [], count: 0, subtotal: 0 });
 const round2 = n => Math.round(n * 100) / 100;
 

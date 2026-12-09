@@ -1,0 +1,19 @@
+apiVersion: 1
+# Google Chat notifications. The webhook URL comes from the environment
+# (GOOGLE_CHAT_WEBHOOK_URL in monitoring/grafana-local/docker-compose.yml);
+# never write the URL into this file.
+contactPoints:
+  - orgId: 1
+    name: google-chat
+    receivers:
+      - uid: google-chat-webhook
+        type: googlechat
+        settings:
+          url: $GOOGLE_CHAT_WEBHOOK_URL
+policies:
+  - orgId: 1
+    receiver: google-chat
+    group_by: ['alertname', 'service']
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 4h

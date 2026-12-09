@@ -1,7 +1,8 @@
 const express = require('express');
-const { startIfMain } = require('./service-kit');
+const { startIfMain, addMetrics } = require('./service-kit');
 const app = express();
 app.disable('x-powered-by');
+addMetrics(app, 'search-service');
 const PORT = process.env.PORT || 3011;
 
 const catalog = ['Keyboard', 'Mouse', 'Monitor', 'Webcam', 'Headset', 'Docking Station'];

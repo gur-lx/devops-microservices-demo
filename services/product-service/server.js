@@ -4,7 +4,7 @@ const { requiredEnv, wrap, toId, createApp, addHealthRoute, startIfMain } = requ
 
 const SERVICE = 'product-service';
 const pool = new Pool({ connectionString: requiredEnv('DATABASE_URL') });
-const app = createApp();
+const app = createApp({ service: SERVICE });
 const COLS = 'id, name, price::float AS price, category, description, icon';
 
 // Catalog used by the shop. Inserted only if a product with that name does not exist yet.

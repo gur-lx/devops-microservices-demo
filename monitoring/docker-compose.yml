@@ -7,9 +7,13 @@ services:
     image: prom/prometheus:latest
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
     command:
       - --config.file=/etc/prometheus/prometheus.yml
+    networks:
+      - default
+      - app-net
     ports:
       - "9090:9090"
     restart: unless-stopped
@@ -64,3 +68,9 @@ services:
 volumes:
   prometheus_data:
   loki_data:
+networks:
+  # The application stack's network (compose project "devops-microservices-demo").
+  # Start the app stack first; Prometheus uses it to scrape <service>:<port>/metrics.
+  app-net:
+    external: true
+    name: devops-microservices-demo_app-net
