@@ -169,6 +169,7 @@ services:
       - DATABASE_URL=postgres://app:${POSTGRES_PASSWORD:-devpassword}@postgres:5432/appdb
       - JWT_SECRET=${JWT_SECRET:-dev-only-jwt-secret-change-me}
       - USER_SERVICE_URL=http://user-service:3001
+      - ADMIN_USERNAMES=${ADMIN_USERNAMES:-}
       - LOG_DIR=/app/logs
     volumes:
       - ./logs:/app/logs

@@ -93,11 +93,14 @@
     { href: '/account', label: 'My account' },
   ];
 
-  function renderNav() {
+  // The Admin link is only shown to signed-in admins (the API enforces the role either way).
+  async function renderNav() {
     const nav = document.getElementById('site-nav');
     if (!nav) return;
     const here = location.pathname.replace(/\/$/, '') || '/';
-    nav.innerHTML = NAV.map(n =>
+    const account = await me();
+    const links = account?.role === 'admin' ? [...NAV, { href: '/admin', label: 'Admin' }] : NAV;
+    nav.innerHTML = links.map(n =>
       `<a href="${n.href}" class="${here === n.href ? 'is-active' : ''}">${n.label}</a>`).join('');
   }
 
@@ -144,5 +147,5 @@
   }
 
   window.App = { escapeHtml, money, toast, cardLabel, api, safeNext, loginUrl, me, logout, initials, renderNav, renderAuthArea, relativeTime };
-  document.addEventListener('DOMContentLoaded', () => { renderChrome(); renderNav(); void renderAuthArea(); });
+  document.addEventListener('DOMContentLoaded', () => { renderChrome(); void renderNav(); void renderAuthArea(); });
 }());
