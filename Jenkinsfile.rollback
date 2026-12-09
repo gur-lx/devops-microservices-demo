@@ -1,0 +1,135 @@
+// =============================================================================
+// Jenkinsfile.rollback  --  redeploys an EXISTING image tag to the server.
+//
+// Use it to roll back to an earlier build: enter that build's number as
+// IMAGE_TAG (the main pipeline tags images with its build number). Nothing is
+// built or pushed; the server pulls the already published images.
+//
+// How to create the Jenkins job:
+//   New Item -> enter a name (e.g. "devops-microservices-rollback") -> Pipeline -> OK
+//   Pipeline -> Definition: "Pipeline script from SCM" -> SCM: Git (same repository
+//   and credentials as the main job) -> Branch: */main -> Script Path: Jenkinsfile.rollback
+//   Save, run the job once (the first run only registers the IMAGE_TAG parameter and
+//   may fail validation), then use "Build with Parameters".
+//
+// Credentials (same ones as the main Jenkinsfile): deploy-server-ssh-key,
+// postgres-password, jwt-secret, google-chat-webhook.
+// KEEP the environment block below in sync with the main Jenkinsfile.
+// =============================================================================
+import groovy.transform.Field
+
+// Same Google Chat notifier as the main pipeline.
+def notifyGoogleChat(String message) {
+    withCredentials([string(credentialsId: 'google-chat-webhook', variable: 'CHAT_WEBHOOK')]) {
+        sh """
+            echo "Posting to Google Chat..."
+            curl -s -w '\\nHTTP status: %{http_code}\\n' -X POST -H 'Content-Type: application/json; charset=UTF-8' \
+              -d '{"text": "${message}"}' \
+              "\$CHAT_WEBHOOK" || true
+        """
+    }
+}
+
+pipeline {
+    agent any
+    parameters {
+        string(
+            name: 'IMAGE_TAG',
+            defaultValue: '',
+            trim: true,
+            description: 'Build number (image tag) to redeploy, digits only. The images for this tag must still exist in the registry.'
+        )
+    }
+    environment {
+        // Keep in sync with the main Jenkinsfile.
+        REGISTRY          = 'docker.io/gurlx'
+        DEPLOY_HOST       = '15.134.243.64'
+        DEPLOY_USER       = 'ubuntu'
+        DEPLOY_PATH       = '/var/www/html/microservices-devops.app/devops-microservices-demo'
+        DOMAIN            = 'learning.run.place'
+        LETSENCRYPT_EMAIL = 'gurpiyar656@gmail.com'
+        // Accounts that get the admin role when they sign in (comma-separated usernames; not a secret).
+        ADMIN_USERNAMES   = 'guri59'
+    }
+    options {
+        disableConcurrentBuilds()
+        timestamps()
+        skipDefaultCheckout(true)
+    }
+    stages {
+        stage('Validate') {
+            steps {
+                script {
+                    def tag = (params.IMAGE_TAG ?: '').trim()
+                    if (!(tag ==~ /[0-9]+/)) {
+                        error("IMAGE_TAG is required and must contain digits only (got '${tag}').")
+                    }
+                    currentBuild.displayName = "#${BUILD_NUMBER} rollback to ${tag}"
+                }
+            }
+        }
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+        stage('Rollback on server') {
+            steps {
+                script {
+                    // Same secret handling as the main pipeline: single-quoted sh so Groovy never
+                    // interpolates secrets, 0600 deploy.env, removed on exit. IMAGE_TAG is passed as
+                    // an environment variable (validated as digits above), not spliced into the script.
+                    withEnv(["IMAGE_TAG=${params.IMAGE_TAG.trim()}"]) {
+                        sshagent(credentials: ['deploy-server-ssh-key']) {
+                            withCredentials([
+                                string(credentialsId: 'postgres-password', variable: 'POSTGRES_PASSWORD'),
+                                string(credentialsId: 'jwt-secret', variable: 'JWT_SECRET'),
+                            ]) {
+                                sh '''
+                                    set -eu
+                                    SSH_OPTS="-o StrictHostKeyChecking=no"
+                                    TARGET="$DEPLOY_USER@$DEPLOY_HOST"
+                                    umask 077
+                                    {
+                                      echo "REGISTRY=$REGISTRY"
+                                      echo "IMAGE_TAG=$IMAGE_TAG"
+                                      echo "DOMAIN=$DOMAIN"
+                                      echo "LETSENCRYPT_EMAIL=$LETSENCRYPT_EMAIL"
+                                      echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD"
+                                      echo "JWT_SECRET=$JWT_SECRET"
+                                      echo "ADMIN_USERNAMES=$ADMIN_USERNAMES"
+                                    } > deploy.env
+                                    trap 'rm -f deploy.env' EXIT
+                                    ssh $SSH_OPTS "$TARGET" "mkdir -p '$DEPLOY_PATH/logs' '$DEPLOY_PATH/data/postgres'"
+                                    scp $SSH_OPTS docker-compose.prod.yml "$TARGET:$DEPLOY_PATH/docker-compose.yml"
+                                    scp $SSH_OPTS scripts/wait-healthy.sh "$TARGET:$DEPLOY_PATH/wait-healthy.sh"
+                                    # Keep the current .env so a failed pull leaves the running deployment untouched.
+                                    scp $SSH_OPTS deploy.env "$TARGET:$DEPLOY_PATH/.env.rollback"
+                                    ssh $SSH_OPTS "$TARGET" "cd '$DEPLOY_PATH' && chmod 600 .env.rollback && chmod 755 wait-healthy.sh && \\
+                                        cp -p .env .env.previous 2>/dev/null || true; \\
+                                        docker compose --env-file .env.rollback pull || { echo 'ERROR: images for tag $IMAGE_TAG cannot be pulled; nothing was changed.'; rm -f .env.rollback; exit 1; }"
+                                    ssh $SSH_OPTS "$TARGET" "cd '$DEPLOY_PATH' && mv -f .env.rollback .env && chmod 600 .env && \\
+                                        docker compose up -d --remove-orphans && \\
+                                        docker image prune -f && \\
+                                        docker compose ps && \\
+                                        ./wait-healthy.sh 180 5"
+                                '''
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    post {
+        success {
+            notifyGoogleChat("↩️ *${JOB_NAME}* build #${BUILD_NUMBER}: rolled back ${DOMAIN} to image tag ${params.IMAGE_TAG}. <${BUILD_URL}|View build>")
+        }
+        failure {
+            notifyGoogleChat("❌ *${JOB_NAME}* build #${BUILD_NUMBER}: rollback to image tag ${params.IMAGE_TAG} failed. <${BUILD_URL}console|View console log>")
+        }
+        always {
+            sh 'rm -f deploy.env || true'
+        }
+    }
+}

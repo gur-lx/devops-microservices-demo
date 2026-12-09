@@ -1,0 +1,6 @@
+# Accepted vulnerabilities for the Jenkins "Trivy image scan" stage.
+# One CVE id per line. Every entry needs a comment with the reason and an
+# expiry date so it gets revisited, e.g.:
+#   CVE-2026-12345 exp:2026-12-31   # not reachable: only used by npm, which is removed from the image
+# (Trivy expiry syntax: append "exp:YYYY-MM-DD" after the id.)
+# Keep this file empty of ids unless there is a real, reviewed reason.
