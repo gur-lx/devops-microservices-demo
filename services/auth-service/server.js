@@ -296,7 +296,9 @@ app.get('/accounts/count', wrap(async (req, res) => {
 
 // ---------- admin ----------
 const parseId = value => (/^\d{1,9}$/.test(String(value)) ? Number(value) : null);
-const likePattern = q => `%${q.replaceAll(/[\\%_]/g, '\\$&')}%`;
+// Escape LIKE wildcards (\ % _) so the search text is matched literally; '$&' is the matched character.
+const LIKE_ESCAPE = String.raw`\$&`;
+const likePattern = q => `%${q.replaceAll(/[\\%_]/g, LIKE_ESCAPE)}%`;
 function pageParam(value, fallback, max) {
   const n = Number.parseInt(value, 10);
   if (Number.isNaN(n) || n < 0) return fallback;
