@@ -193,6 +193,49 @@ pipeline {
             }
         }
 
+        // Scans every freshly built image for fixable HIGH/CRITICAL vulnerabilities before anything is
+        // pushed. Trivy runs in a container through the host Docker socket (it reads the local images
+        // from the daemon). A table report per image is written to trivy-reports/<svc>.txt by the
+        // jenkins user (stdout redirect), so no root-owned files end up in the workspace, and is
+        // archived even when the scan fails. Accepted exceptions go into .trivyignore (with a reason
+        // and an expiry date). Unfixed CVEs are ignored because nobody can act on them yet.
+        stage('Trivy image scan') {
+            steps {
+                script {
+                    timedStage('Trivy image scan') {
+                        try {
+                            sh '''
+                                set -u
+                                mkdir -p trivy-reports
+                                touch .trivyignore
+                                failed=""
+                                for svc in $SERVICES; do
+                                  echo "=== Trivy: $REGISTRY/$svc:$IMAGE_TAG ==="
+                                  rc=0
+                                  docker run --rm \
+                                    -v /var/run/docker.sock:/var/run/docker.sock \
+                                    -v trivy-cache:/root/.cache/ \
+                                    -v jenkins_home:/var/jenkins_home \
+                                    aquasec/trivy:0.77.0 image \
+                                      --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+                                      --ignorefile "$WORKSPACE/.trivyignore" \
+                                      --exit-code 1 --no-progress \
+                                      "$REGISTRY/$svc:$IMAGE_TAG" > "trivy-reports/$svc.txt" || rc=$?
+                                  cat "trivy-reports/$svc.txt"
+                                  if [ "$rc" -ne 0 ]; then failed="$failed $svc"; fi
+                                done
+                                if [ -n "$failed" ]; then
+                                  echo "Trivy found fixable HIGH/CRITICAL vulnerabilities (or failed) in:$failed"
+                                  exit 1
+                                fi
+                            '''
+                        } finally {
+                            archiveArtifacts artifacts: 'trivy-reports/*.txt', allowEmptyArchive: true
+                        }
+                    }
+                }
+            }
+        }
         stage('Push images') {
             // when { expression { params.INFRA_ACTION == 'BUILD' } }   // Terraform disabled for now
             steps {
@@ -248,11 +291,16 @@ pipeline {
                                     ssh $SSH_OPTS "$TARGET" "mkdir -p '$DEPLOY_PATH/logs' '$DEPLOY_PATH/data/postgres'"
                                     scp $SSH_OPTS docker-compose.prod.yml "$TARGET:$DEPLOY_PATH/docker-compose.yml"
                                     scp $SSH_OPTS deploy.env "$TARGET:$DEPLOY_PATH/.env"
-                                    ssh $SSH_OPTS "$TARGET" "cd '$DEPLOY_PATH' && chmod 600 .env && \
+                                    scp $SSH_OPTS scripts/wait-healthy.sh "$TARGET:$DEPLOY_PATH/wait-healthy.sh"
+                                    ssh $SSH_OPTS "$TARGET" "cd '$DEPLOY_PATH' && chmod 600 .env && chmod 755 wait-healthy.sh && \
                                         docker compose pull && \
                                         docker compose up -d --remove-orphans && \
                                         docker image prune -f && \
                                         docker compose ps"
+                                    # Post-deploy check on the server: every container running and healthy
+                                    # (max 180 s), then the site answers through the frontend container.
+                                    # On failure the script prints `docker compose ps` and recent logs and exits 1.
+                                    ssh $SSH_OPTS "$TARGET" "cd '$DEPLOY_PATH' && ./wait-healthy.sh 180 5"
                                 '''
                             }
                         }
