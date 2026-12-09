@@ -3,7 +3,7 @@ server:
   grpc_listen_port: 0
 
 positions:
-  filename: /tmp/positions.yaml
+  filename: /var/lib/promtail/positions.yaml
 
 clients:
   - url: http://loki:3100/loki/api/v1/push
@@ -19,3 +19,27 @@ scrape_configs:
         target_label: container
       - source_labels: ['__meta_docker_container_log_stream']
         target_label: stream
+  # The application's own JSON-lines business logs (payments/orders/auth), mounted at /app-logs.
+  # Only low-cardinality labels; ids, amounts, emails and card fields stay in the log line.
+  - job_name: app-logs
+    static_configs:
+      - targets: [localhost]
+        labels:
+          job: app-logs
+          __path__: /app-logs/*.log
+    pipeline_stages:
+      - regex:
+          source: filename
+          expression: '/(?P<log>payments|orders|auth)\.log$'
+      - json:
+          expressions:
+            time: time
+            service: service
+            event: event
+      - labels:
+          log:
+          service:
+          event:
+      - timestamp:
+          source: time
+          format: RFC3339Nano

@@ -60,6 +60,8 @@ services:
       - ./promtail/promtail-config.yaml:/etc/promtail/config.yml:ro
       - /var/lib/docker/containers:/var/lib/docker/containers:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${APP_LOGS_DIR:-/var/www/html/microservices-devops.app/devops-microservices-demo/logs}:/app-logs:ro
+      - promtail_positions:/var/lib/promtail
     command: -config.file=/etc/promtail/config.yml
     depends_on:
       - loki
@@ -68,6 +70,7 @@ services:
 volumes:
   prometheus_data:
   loki_data:
+  promtail_positions:
 networks:
   # The application stack's network (compose project "devops-microservices-demo").
   # Start the app stack first; Prometheus uses it to scrape <service>:<port>/metrics.

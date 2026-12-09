@@ -97,6 +97,54 @@ because the contact point needs a URL.
 `ServiceDown` firing and Grafana posts to Google Chat (rule evaluation 1m,
 `for` 1m). Start the container again to see it resolve.
 
+## Main dashboard: "Microservices Platform - learning.run.place"
+
+`grafana-local/provisioning/dashboards/microservices-demo.json` (uid `microservices-demo`)
+is the one-page overview. Links at the top open the detailed `ms-*` dashboards.
+
+| Row | What it shows | Source |
+|---|---|---|
+| Overview | services up (of 13), containers, requests/s, 5xx error rate, p95 latency, host CPU/memory/disk | Prometheus |
+| Business | payments paid/declined, revenue, success rate, orders, sign-ups, failed and rate-limited logins; payments and revenue over time, decline reasons, card brands, checkout outcomes, latest payments | Loki (app log files) |
+| Service health | requests/s, 5xx/s and p95 latency per service, top routes, status codes, service up/down, heap per service | Prometheus (`/metrics`) |
+| Containers and host | memory/CPU/network per container, host CPU by mode, host network | Prometheus (cAdvisor, node-exporter) |
+| Logs | container logs, auth events | Loki |
+
+Counts in the Business row cover the time range picked at the top right.
+The route and status-code tables count since each service last started.
+
+## Business metrics from the app's log files
+
+payment-service, order-service and auth-service write JSON lines to
+`payments.log`, `orders.log` and `auth.log` in the `logs/` folder next to the
+app's `docker-compose.yml` on the server. Promtail's `app-logs` job tails that
+folder (mounted read-only at `/app-logs`) and sends the lines to Loki with these
+labels only: `job="app-logs"`, `log` (payments | orders | auth), `service` and
+`event`. Everything else (amount, status, brand, user id, ...) stays in the line
+and is read at query time with `| json`. The files never contain a full card
+number, CVC, password or password hash; payments carry only the brand and last 4 digits.
+
+The host folder defaults to `/var/www/html/microservices-devops.app/devops-microservices-demo/logs`.
+Override it with `APP_LOGS_DIR=/path/to/logs` when starting this stack.
+Promtail keeps its read position in the `promtail_positions` volume, so a
+restart does not send the files to Loki twice.
+
+Example LogQL queries (Explore → Loki):
+
+```logql
+# Revenue of successful payments in the selected range
+sum(sum_over_time({job="app-logs",log="payments",event="payment"} | json | status="succeeded" | unwrap amount [$__range]))
+
+# Declined payments by reason
+sum by (failureCode) (count_over_time({job="app-logs",log="payments",event="payment"} | json | status="declined" [$__range]))
+
+# Failed logins
+sum(count_over_time({job="app-logs",log="auth",event="login"} | json | success="false" [$__range]))
+```
+
+After pulling these changes on the server, recreate Promtail so it picks up the
+new mount and job: `docker compose up -d promtail` in `monitoring/`.
+
 ## Getting dashboards without building your own
 
 Rather than building panels from scratch, import these well-known community
