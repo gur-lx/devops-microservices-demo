@@ -65,6 +65,8 @@ pipeline {
         DEPLOY_PATH     = '/var/www/html/microservices-devops.app/devops-microservices-demo'
         DOMAIN            = 'learning.run.place'
         LETSENCRYPT_EMAIL = 'gurpiyar656@gmail.com'
+        // Accounts that get the admin role when they sign in (comma-separated usernames; not a secret).
+        ADMIN_USERNAMES   = 'guri59'
     }
 
     options {
@@ -285,6 +287,7 @@ pipeline {
                                       echo "LETSENCRYPT_EMAIL=$LETSENCRYPT_EMAIL"
                                       echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD"
                                       echo "JWT_SECRET=$JWT_SECRET"
+                                      echo "ADMIN_USERNAMES=$ADMIN_USERNAMES"
                                     } > deploy.env
                                     trap 'rm -f deploy.env' EXIT
 
