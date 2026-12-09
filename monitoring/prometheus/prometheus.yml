@@ -2,6 +2,9 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+rule_files:
+  - /etc/prometheus/alerts.yml
+
 scrape_configs:
   - job_name: 'prometheus'
     static_configs:
@@ -14,3 +17,29 @@ scrape_configs:
   - job_name: 'cadvisor'
     static_configs:
       - targets: ['cadvisor:8080']
+  # Per-service request metrics (GET /metrics). Reached by container DNS name on the
+  # application network (devops-microservices-demo_app-net).
+  - job_name: 'services'
+    metrics_path: /metrics
+    honor_labels: true  # the metrics already carry the same service label
+    scrape_interval: 15s
+    static_configs:
+      - targets:
+          - api-gateway:8080
+          - user-service:3001
+          - product-service:3002
+          - order-service:3003
+          - cart-service:3004
+          - inventory-service:3005
+          - payment-service:3006
+          - notification-service:3007
+          - review-service:3008
+          - auth-service:3009
+          - shipping-service:3010
+          - search-service:3011
+          - analytics-service:3012
+    relabel_configs:
+      - source_labels: [__address__]
+        regex: '([^:]+):\d+'
+        target_label: service
+        replacement: '$1'

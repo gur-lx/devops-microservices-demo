@@ -53,6 +53,50 @@ automatically, pointed at the deploy server's public IP (see
 data source" needed. If the deploy server's IP ever changes, update that
 file and restart this container.
 
+## Service metrics and alerts
+**What is exposed.** Every Node service (the gateway and the 12 backend
+services) answers `GET /metrics` in Prometheus text format:
+`http_requests_total{service,method,route,status}`,
+`http_request_duration_seconds{service,method,route}` (histogram),
+`process_uptime_seconds{service}` and `nodejs_heap_used_bytes{service}`.
+`route` is the Express route pattern (for example `/items/:id`), `unmatched`
+for 404s, and the api prefix (for example `/api/users`) for requests the
+gateway proxies. `/metrics` and `/health` are not counted.
+
+**Not public.** nginx in the frontend only forwards `/api/`, `/gateway-health`,
+`/version` and `/api-docs`, and the gateway answers 404 to any `/api/.../metrics`
+path, so the endpoints are reachable only from inside the Docker network.
+
+**How Prometheus reaches the services.** The `services` job in
+`prometheus/prometheus.yml` scrapes `<service>:<port>/metrics` every 15s by
+container name. The Prometheus container joins the application network
+`devops-microservices-demo_app-net` (external network in
+`monitoring/docker-compose.yml`), so **start the app stack first**, then
+`docker compose up -d` in `monitoring/`. Check `http://<server>:9090/targets`.
+Alert rules (`ServiceDown`, `HighErrorRate`, `HighLatencyP95`) are in
+`prometheus/alerts.yml`; see them under Alerts in the Prometheus UI.
+
+**Dashboard.** In local Grafana open Dashboards, then
+"Microservices — Service metrics" (`ms-services`): requests/s, 5xx rate,
+p50/p95 latency, top routes and uptime per service.
+
+**Google Chat notifications.** Grafana (local) sends the alerts; its
+provisioning is in `grafana-local/provisioning/alerting/` (contact point
+`google-chat`, rules `ServiceDown` and `HighErrorRate`). Create an incoming
+webhook in the Chat space and start Grafana with it:
+```bash
+cd monitoring/grafana-local
+GOOGLE_CHAT_WEBHOOK_URL='https://chat.googleapis.com/v1/spaces/...' docker compose up -d
+```
+(or put it in a `.env` file next to the compose file; never commit it).
+Without the variable, Grafana starts but skips alerting provisioning,
+because the contact point needs a URL.
+
+**Test an alert.** On the server run `docker stop devops-microservices-demo-review-service-1`
+(adjust the name with `docker ps`). After about 1 minute Prometheus shows
+`ServiceDown` firing and Grafana posts to Google Chat (rule evaluation 1m,
+`for` 1m). Start the container again to see it resolve.
+
 ## Getting dashboards without building your own
 
 Rather than building panels from scratch, import these well-known community

@@ -4,7 +4,7 @@ const { requiredEnv, wrap, toId, createApp, addHealthRoute, startIfMain } = requ
 
 const SERVICE = 'user-service';
 const pool = new Pool({ connectionString: requiredEnv('DATABASE_URL') });
-const app = createApp();
+const app = createApp({ service: SERVICE });
 
 async function migrate() {
   await pool.query(`

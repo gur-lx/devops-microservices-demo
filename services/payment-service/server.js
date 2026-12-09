@@ -8,7 +8,7 @@ const { requiredEnv, wrap, toId, createApp, addHealthRoute, startIfMain, appendL
 const SERVICE = 'payment-service';
 const LOG_FILE = 'payments.log';
 const pool = new Pool({ connectionString: requiredEnv('DATABASE_URL') });
-const app = createApp();
+const app = createApp({ service: SERVICE });
 
 // Test cards: number -> [failure code, message]. Any other valid card succeeds.
 const DECLINES = {

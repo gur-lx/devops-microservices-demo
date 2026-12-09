@@ -23,7 +23,7 @@ if (JWT_SECRET.length < 16) {
 }
 
 const pool = new Pool({ connectionString: requiredEnv('DATABASE_URL') });
-const app = createApp();
+const app = createApp({ service: SERVICE });
 
 // Compared against when the account does not exist, so a failed login takes the same time either way.
 const DUMMY_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), BCRYPT_ROUNDS);

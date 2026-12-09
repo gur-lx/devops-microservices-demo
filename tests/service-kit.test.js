@@ -220,3 +220,85 @@ describe('appendLog', () => {
     expect(err).toHaveBeenCalledWith('svc: could not write d.log:', expect.any(String));
   });
 });
+describe('metrics', () => {
+  const express = require('express');
+  function metricsApp() {
+    const app = kit.createApp({ service: 'demo' });
+    kit.addHealthRoute(app, 'demo');
+    app.get('/items/:id', (req, res) => res.json({ id: req.params.id }));
+    app.get('/boom', (req, res) => res.status(500).json({ error: 'x' }));
+    const router = express.Router();
+    router.get('/list', (req, res) => res.json([]));
+    app.use('/v1', router);
+    app.get('/weird', (req, res) => {
+      res.locals.metricsRoute = 'a"b\\c\nd';
+      res.json({});
+    });
+    return app;
+  }
+  const scrape = async app => (await request(app).get('/metrics')).text;
+  test('serves the Prometheus content type with gauges', async () => {
+    const res = await request(metricsApp()).get('/metrics');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/^text\/plain; version=0\.0\.4/);
+    expect(res.text).toMatch(/process_uptime_seconds\{service="demo"\} \d/);
+    expect(res.text).toMatch(/nodejs_heap_used_bytes\{service="demo"\} \d+/);
+    expect(res.text).toContain('# TYPE http_requests_total counter');
+    expect(res.text).toContain('# TYPE http_request_duration_seconds histogram');
+  });
+  test('counts requests by route pattern, method and status', async () => {
+    const app = metricsApp();
+    await request(app).get('/items/1');
+    await request(app).get('/items/2');
+    await request(app).get('/boom');
+    const text = await scrape(app);
+    expect(text).toContain('http_requests_total{service="demo",method="GET",route="/items/:id",status="200"} 2');
+    expect(text).toContain('http_requests_total{service="demo",method="GET",route="/boom",status="500"} 1');
+  });
+  test('prefixes the route with the router base url', async () => {
+    const app = metricsApp();
+    await request(app).get('/v1/list');
+    expect(await scrape(app)).toContain('route="/v1/list",status="200"} 1');
+  });
+  test('labels requests without a route as unmatched', async () => {
+    const app = metricsApp();
+    await request(app).get('/nope/123');
+    expect(await scrape(app)).toContain('route="unmatched",status="404"} 1');
+  });
+  test('does not count /metrics and /health', async () => {
+    const app = metricsApp();
+    await request(app).get('/health');
+    await request(app).get('/metrics');
+    const text = await scrape(app);
+    expect(text).not.toContain('route="/metrics"');
+    expect(text).not.toContain('route="/health"');
+    expect(text).not.toContain('http_requests_total{');
+  });
+  test('renders cumulative histogram buckets, sum and count', async () => {
+    const app = metricsApp();
+    await request(app).get('/items/1');
+    const text = await scrape(app);
+    const labels = 'service="demo",method="GET",route="/items/:id"';
+    expect(text).toContain(`http_request_duration_seconds_bucket{${labels},le="0.005"}`);
+    expect(text).toContain(`http_request_duration_seconds_bucket{${labels},le="5"} 1`);
+    expect(text).toContain(`http_request_duration_seconds_bucket{${labels},le="+Inf"} 1`);
+    expect(text).toMatch(/http_request_duration_seconds_sum\{service="demo",method="GET",route="\/items\/:id"\} [\d.e-]+/);
+    expect(text).toContain(`http_request_duration_seconds_count{${labels}} 1`);
+  });
+  test('puts slow requests only in the larger buckets', async () => {
+    const app = kit.createApp({ service: 'slow' });
+    app.get('/slow', (req, res) => setTimeout(() => res.json({}), 60));
+    await request(app).get('/slow');
+    const text = await scrape(app);
+    expect(text).toContain('route="/slow",le="0.05"} 0');
+    expect(text).toContain('route="/slow",le="0.25"} 1');
+  });
+  test('escapes backslash, quote and newline in label values', async () => {
+    const app = metricsApp();
+    await request(app).get('/weird');
+    expect(await scrape(app)).toContain(String.raw`route="a\"b\\c\nd"`);
+  });
+  test('createApp without a service has no /metrics', async () => {
+    expect((await request(kit.createApp()).get('/metrics')).status).toBe(404);
+  });
+});

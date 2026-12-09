@@ -1,7 +1,8 @@
 const express = require('express');
-const { startIfMain } = require('./service-kit');
+const { startIfMain, addMetrics } = require('./service-kit');
 const app = express();
 app.disable('x-powered-by');
+addMetrics(app, 'review-service');
 const PORT = process.env.PORT || 3008;
 
 app.use(express.json());

@@ -4,7 +4,7 @@ const { requiredEnv, wrap, toId, createApp, addHealthRoute, startIfMain } = requ
 
 const SERVICE = 'inventory-service';
 const pool = new Pool({ connectionString: requiredEnv('DATABASE_URL') });
-const app = createApp({ jsonLimit: '20kb' });
+const app = createApp({ jsonLimit: '20kb', service: SERVICE });
 
 // Starting stock for the shop catalog. Only inserted for products that have no stock row yet.
 const STARTING_STOCK = [

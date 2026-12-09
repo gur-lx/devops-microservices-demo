@@ -3,7 +3,7 @@
 const { requiredEnv, createApp, addHealthRoute, startIfMain } = require('./service-kit');
 
 const SERVICE = 'analytics-service';
-const app = createApp();
+const app = createApp({ service: SERVICE });
 const startedAt = Date.now();
 
 const URLS = {

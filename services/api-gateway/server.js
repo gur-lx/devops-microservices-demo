@@ -3,11 +3,12 @@ const { createProxyMiddleware } = require('http-proxy-middleware');
 const swaggerUi = require('swagger-ui-express');
 const jwt = require('jsonwebtoken');
 const openapiSpec = require('./openapi');
-const { requiredEnv, startIfMain } = require('./service-kit');
+const { requiredEnv, startIfMain, addMetrics } = require('./service-kit');
 
 
 const app = express();
 app.disable('x-powered-by');
+addMetrics(app, 'api-gateway');
 const PORT = process.env.PORT || 8080;
 
 const SERVICES = {
@@ -25,6 +26,26 @@ const SERVICES = {
   'analytics-service': { url: requiredEnv('ANALYTICS_SERVICE_URL'), apiPath: '/api/stats', targetPath: '/stats' },
 };
 
+// Metrics label for proxied requests: the api prefix that matched (keeps cardinality low).
+const METRIC_PREFIXES = ['/api/health', ...Object.values(SERVICES).map(s => s.apiPath)];
+app.use((req, res, next) => {
+  const prefix = METRIC_PREFIXES.find(p => req.path === p || req.path.startsWith(`${p}/`));
+  if (prefix) res.locals.metricsRoute = prefix;
+  next();
+});
+// Internal endpoints such as /metrics must never be reachable through the proxies
+// (auth-service is mounted at '' so /api/auth/metrics would otherwise reach it).
+function decodedPath(req) {
+  try {
+    return decodeURIComponent(req.path);
+  } catch {
+    return req.path;
+  }
+}
+app.use('/api', (req, res, next) => {
+  if (/(^|\/)metrics\/?$/i.test(decodedPath(req))) return res.status(404).json({ error: 'not found' });
+  next();
+});
 // ---------- Authentication ----------
 // auth-service signs a JWT and stores it in the HttpOnly "sid" cookie. The gateway verifies it
 // once here and forwards the caller's identity to the services as X-User-* headers. Those headers

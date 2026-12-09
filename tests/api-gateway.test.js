@@ -238,3 +238,31 @@ describe('api-gateway startup validation', () => {
     process.env.JWT_SECRET = JWT_SECRET;
   });
 });
+
+describe('api-gateway metrics', () => {
+  test('GET /metrics exposes the gateway metrics, labelling proxied requests by api prefix', async () => {
+    const { app: gw } = loadService('api-gateway', gatewayEnv());
+    await request(gw).get('/api/products/5');
+    await request(gw).get('/api/health/user-service');
+    await request(gw).get('/api/nothing');
+    await request(gw).get('/version');
+    const res = await request(gw).get('/metrics');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/^text\/plain; version=0\.0\.4/);
+    expect(res.text).toContain('http_requests_total{service="api-gateway",method="GET",route="/api/products",status="200"} 1');
+    expect(res.text).toContain('route="/api/health",status="200"} 1');
+    expect(res.text).toContain('route="unmatched",status="404"} 1');
+    expect(res.text).toContain('route="/version",status="200"} 1');
+    expect(res.text).toContain('process_uptime_seconds{service="api-gateway"}');
+    expect(res.text).not.toContain('route="/metrics"');
+  });
+  test.each(['/api/auth/metrics', '/api/auth/metrics/', '/api/auth/%6Detrics', '/api/users/Metrics'])('%s is never proxied to a service', async url => {
+    const res = await request(app).get(url).set('Cookie', `sid=${sign()}`);
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: 'not found' });
+  });
+  test('an undecodable path is left to the normal routing', async () => {
+    const res = await request(app).get('/api/auth/%E0%A4%A');
+    expect(res.status).not.toBe(404);
+  });
+});

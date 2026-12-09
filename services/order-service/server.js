@@ -15,7 +15,7 @@ const CART_SERVICE_URL = requiredEnv('CART_SERVICE_URL');
 const INVENTORY_SERVICE_URL = requiredEnv('INVENTORY_SERVICE_URL');
 const PAYMENT_SERVICE_URL = requiredEnv('PAYMENT_SERVICE_URL');
 const pool = new Pool({ connectionString: requiredEnv('DATABASE_URL') });
-const app = createApp();
+const app = createApp({ service: SERVICE });
 const COLS = `id, user_id AS "userId", product, quantity, status,
   unit_price::float AS "unitPrice", checkout_ref AS "checkoutRef", payment_id AS "paymentId", created_at AS "createdAt"`;
 

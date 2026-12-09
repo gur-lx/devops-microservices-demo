@@ -11,6 +11,8 @@ services:
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=changeme
+      # Google Chat webhook for alert notifications (see monitoring/README.md).
+      - GOOGLE_CHAT_WEBHOOK_URL=${GOOGLE_CHAT_WEBHOOK_URL:-}
     # Local-only: bound to 127.0.0.1, so it is not reachable from the LAN or
     # the internet. Port 3001 because 3000 is used by slow-query-monitor.
     ports:
