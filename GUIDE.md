@@ -214,6 +214,47 @@ Once that works by hand, let Jenkins do it automatically via the `Jenkinsfile`.
 
 ---
 
+## Backups and restore
+**What is backed up.** The shared PostgreSQL database `appdb` (a consistent
+`pg_dump` from the running `postgres` container; the `data/postgres` folder is
+never copied) and the `logs/` folder. Each run produces one file,
+`app-backup-<host>-<time>.tar` (`appdb.dump`, `logs.tar.gz`, `manifest.txt` with
+sha256 sums), in `$DEPLOY_PATH/backups/` (git-ignored). With `S3_BUCKET` set it
+is also uploaded, encrypted (SSE AES256), to `s3://<bucket>/backups/<host>/`.
+Local copies are kept `KEEP_DAYS` (default 3) days.
+
+**Schedule.** Daily at 07:00 server time via cron, installed by
+`ansible/playbook-backup.yml` (see [ansible/README.md](ansible/README.md)).
+Failures are reported to Google Chat and/or SNS if configured.
+
+**Run manually** (on the server, as `ubuntu`):
+```bash
+export DEPLOY_PATH=/var/www/html/microservices-devops.app/devops-microservices-demo
+S3_BUCKET=my-app-backups scripts/backup.sh --dry-run   # show what would happen
+S3_BUCKET=my-app-backups scripts/backup.sh             # leave S3_BUCKET empty for local-only
+```
+
+**Restore** (this OVERWRITES the current database with the backup):
+```bash
+scripts/restore.sh $DEPLOY_PATH/backups/app-backup-<host>-<time>.tar
+scripts/restore.sh s3://my-app-backups/backups/<host>/app-backup-<host>-<time>.tar --logs
+```
+It checks the checksums, asks for confirmation (`--yes` skips it), restores in a
+single transaction (on error nothing changes) and, with `--logs`, also extracts
+the logs. It refuses to run if the database is unreachable.
+
+**Test a restore** without touching production: start a throwaway database and
+point the script at it.
+```bash
+docker run -d --name restore-test -e POSTGRES_DB=appdb -e POSTGRES_USER=app \
+  -e POSTGRES_PASSWORD=test postgres:16-alpine
+RESTORE_CONTAINER=restore-test scripts/restore.sh --yes <backup.tar>
+docker exec restore-test psql -U app -d appdb -c 'select count(*) from auth_svc.accounts'
+docker rm -f restore-test
+```
+Do this after setting up backups and every few months.
+
+---
 ## 6. Where to go next (microservice-architecture growth path)
 
 This demo intentionally keeps each service tiny so the CI/CD wiring is the

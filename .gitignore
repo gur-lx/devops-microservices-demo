@@ -25,3 +25,5 @@ coverage/
 # Runtime folders mounted into containers
 logs/
 data/
+# Local database/log backups (scripts/backup.sh)
+backups/

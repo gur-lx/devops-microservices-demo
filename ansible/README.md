@@ -77,19 +77,28 @@ checks) — safe to re-run `ansible-playbook site.yml` any time, e.g. after
 pulling repo changes, without recreating the Jenkins container or
 regenerating the SSH key.
 
-## 3. Daily backups to S3 (optional)
+## 3. Daily backups of the database and logs (optional S3 upload)
+`playbook-backup.yml` installs [`backup.sh`](../scripts/backup.sh),
+[`restore.sh`](../scripts/restore.sh) and
+[`backup-with-alert.sh`](../scripts/backup-with-alert.sh) into
+`/usr/local/lib/app-backup/` on the deploy server and adds a daily cron entry
+(default 07:00 server time, `backup_cron_hour`/`backup_cron_minute`) for
+`backup_user` (default `ubuntu`, must be in the `docker` group).
 
-`playbook-backup.yml` installs [`scripts/backup-to-s3.sh`](../scripts/backup-to-s3.sh)
-on the deploy server and runs it from root's crontab every day (default
-06:25 server time). Each run archives `deploy_path` (compose file + `.env`)
-a `pg_dumpall` of every PostgreSQL container in the project (the login
-portal's `auth-db`), and every other Docker volume of the compose project
-(TLS certs, acme state), then uploads one tarball to
-`s3://<bucket>/<prefix>/<hostname>/YYYY/MM/<hostname>-<timestamp>.tar.gz`.
+Each run writes `app-backup-<host>-<UTC time>.tar` into
+`<backup_deploy_path>/backups/` containing a `pg_dump --format=custom` of
+`appdb` taken from the running `postgres` container (consistent, no downtime;
+the raw `data/postgres` folder is never copied), a tarball of the `logs/`
+folder and a manifest with sizes and sha256 sums. If `backup_s3_bucket` is set
+the file is uploaded to `s3://<bucket>/<prefix>/<host>/` with server-side
+encryption (AES256) and checked afterwards. Local copies older than
+`backup_keep_days` are deleted.
 
-1. Create the bucket (block public access, turn on default encryption), and
-   add a lifecycle rule to expire old backups, e.g. after 30 days:
+Settings are written to `/etc/default/app-backup` (mode 0600). Secrets are not
+kept in `vars.yml`: pass the Google Chat webhook with `-e`.
 
+1. (For S3) create the bucket with public access blocked and a lifecycle rule
+   that expires old backups, e.g. after 30 days:
    ```bash
    aws s3api create-bucket --bucket my-app-backups --region ap-south-1 \
      --create-bucket-configuration LocationConstraint=ap-south-1
@@ -98,50 +107,42 @@ portal's `auth-db`), and every other Docker volume of the compose project
    aws s3api put-bucket-lifecycle-configuration --bucket my-app-backups \
      --lifecycle-configuration '{"Rules":[{"ID":"expire-backups","Status":"Enabled","Filter":{"Prefix":"backups/"},"Expiration":{"Days":30}}]}'
    ```
-
-2. Give the deploy server's EC2 instance an IAM role (no access keys on the
-   box) with this policy:
-
+2. Give the server's EC2 instance an IAM role (no access keys on the box):
    ```json
    {
      "Version": "2012-10-17",
-     "Statement": [{
-       "Effect": "Allow",
-       "Action": ["s3:PutObject"],
-       "Resource": "arn:aws:s3:::my-app-backups/backups/*"
-     }]
+     "Statement": [
+       { "Effect": "Allow", "Action": ["s3:PutObject", "s3:GetObject"],
+         "Resource": "arn:aws:s3:::my-app-backups/backups/*" },
+       { "Effect": "Allow", "Action": "s3:ListBucket",
+         "Resource": "arn:aws:s3:::my-app-backups" }
+     ]
    }
    ```
-
-3. Set `backup_s3_bucket` (and optionally the schedule) in `vars.yml`, then:
-
+   (`GetObject` is needed for the post-upload check and for restores.)
+3. Run the playbook (the AWS CLI is installed only when a bucket or SNS topic is set):
    ```bash
-   ansible-playbook playbook-backup.yml
+   ansible-playbook playbook-backup.yml \
+     -e backup_s3_bucket=my-app-backups \
+     -e backup_google_chat_webhook_url="$GOOGLE_CHAT_WEBHOOK_URL"
    ```
-
+   Without `-e backup_s3_bucket=...` (and none in `vars.yml`) backups stay local.
 4. Check it on the server:
-
    ```bash
-   sudo /usr/local/bin/backup-to-s3.sh      # run once by hand
-   sudo crontab -l                          # confirm the schedule
-   tail -f /var/log/backup-to-s3.log        # cron output
+   /usr/local/lib/app-backup/backup.sh --dry-run   # what it would do
+   /usr/local/lib/app-backup/backup-with-alert.sh  # real run, with alerting
+   crontab -l                                      # confirm the schedule
+   tail -f /var/log/app-backup.log                 # cron output
    ```
+Restore: see "Backups and restore" in [GUIDE.md](../GUIDE.md).
+`restore.sh` overwrites the database.
 
-Restore: `aws s3 cp s3://.../<file>.tar.gz . && tar xzf <file>.tar.gz`, then
-extract `files/*.tar.gz` with `tar -C / -xzf` and each `volumes/<vol>.tar.gz`
-into its volume via `docker run --rm -v <vol>:/data -v $PWD/volumes:/in alpine tar -C /data -xzf /in/<vol>.tar.gz`.
-Restore the login database from its dump with
-`gunzip -c databases/<auth-db container>.sql.gz | docker exec -i <auth-db container> psql -U auth -d postgres`.
+### Alerts
+`backup-with-alert.sh` sends a message on failure (and on success when
+`backup_notify_success: true`) with host, backup name, size, exit code and the
+last log lines. Targets, both optional:
+- Google Chat: `-e backup_google_chat_webhook_url=...` (Space settings > Apps & integrations > Webhooks).
+- SNS email: `backup_sns_topic_arn` in `vars.yml`; add `sns:Publish` on that topic to the instance role.
 
-### Success / failure alerts (SNS email)
-
-Set `backup_sns_topic_arn` in `vars.yml` and cron runs
-[`scripts/backup-with-alert.sh`](../scripts/backup-with-alert.sh) instead,
-which runs the backup and publishes `[backup] SUCCESS|FAILED on <host>` with
-the log tail to that SNS topic. Create a Standard topic, add email
-subscriptions (each recipient must click the confirmation link), and add this
-statement to the instance role's policy:
-
-```json
-{ "Effect": "Allow", "Action": "sns:Publish", "Resource": "<topic ARN>" }
-```
+The playbook also removes the old root cron entry and `/usr/local/bin/backup-to-s3.sh`
+files from the previous auth-db based setup.
