@@ -60,160 +60,290 @@
   <section class="panel architecture-panel">
     <h2><span class="section-icon">&#9881;</span> System Architecture</h2>
     <div class="diagram-wrap">
-      <svg viewBox="0 0 1000 420" xmlns="http://www.w3.org/2000/svg" class="arch-svg" role="img" aria-label="Architecture diagram: developer pushes to GitHub, Jenkins builds images and runs a SonarQube quality gate, pushes to Docker Hub, then the deploy server terminates SSL and routes frontend and API gateway traffic into a mesh of twelve backend microservices">
+      <svg viewBox="0 0 1000 640" xmlns="http://www.w3.org/2000/svg" class="arch-svg" role="img" aria-label="Detailed architecture: a developer pushes to GitHub, whose webhook starts the Jenkins pipeline on the CI server (checkout, Jest unit tests, SonarQube quality gate, image build, Trivy scan, push to Docker Hub, SSH deploy). On the AWS EC2 deploy server, nginx-proxy terminates TLS with Let's Encrypt and forwards to the frontend nginx, which proxies /api to the API gateway. The gateway verifies the JWT session cookie and routes to twelve microservices grouped as identity, commerce and support. Seven services keep their data in their own schema in one PostgreSQL 16 database. Prometheus, node-exporter, cAdvisor, Promtail and Loki collect metrics and logs; Grafana on a local PC reads them.">
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M 0 0 L 10 5 L 0 10 z" class="arrow-head"></path>
           </marker>
-          <clipPath id="clip-svc-1"><rect x="35" y="335" width="148" height="34" rx="8"></rect></clipPath>
-          <clipPath id="clip-svc-2"><rect x="193" y="335" width="148" height="34" rx="8"></rect></clipPath>
-          <clipPath id="clip-svc-3"><rect x="351" y="335" width="148" height="34" rx="8"></rect></clipPath>
-          <clipPath id="clip-svc-4"><rect x="509" y="335" width="148" height="34" rx="8"></rect></clipPath>
-          <clipPath id="clip-svc-5"><rect x="667" y="335" width="148" height="34" rx="8"></rect></clipPath>
-          <clipPath id="clip-svc-6"><rect x="825" y="335" width="148" height="34" rx="8"></rect></clipPath>
-          <clipPath id="clip-svc-7"><rect x="35" y="373" width="148" height="34" rx="8"></rect></clipPath>
-          <clipPath id="clip-svc-8"><rect x="193" y="373" width="148" height="34" rx="8"></rect></clipPath>
-          <clipPath id="clip-svc-9"><rect x="351" y="373" width="148" height="34" rx="8"></rect></clipPath>
-          <clipPath id="clip-svc-10"><rect x="509" y="373" width="148" height="34" rx="8"></rect></clipPath>
-          <clipPath id="clip-svc-11"><rect x="667" y="373" width="148" height="34" rx="8"></rect></clipPath>
-          <clipPath id="clip-svc-12"><rect x="825" y="373" width="148" height="34" rx="8"></rect></clipPath>
         </defs>
 
-        <line x1="90" y1="55" x2="185" y2="55" class="flow-line" marker-end="url(#arrow)"></line>
-        <line x1="285" y1="55" x2="380" y2="55" class="flow-line" marker-end="url(#arrow)"></line>
-        <line x1="440" y1="90" x2="440" y2="103" class="flow-line" marker-end="url(#arrow)"></line>
-        <line x1="440" y1="135" x2="440" y2="140" class="flow-line" marker-end="url(#arrow)"></line>
-        <line x1="440" y1="200" x2="440" y2="230" class="flow-line-mute"></line>
-
-        <line x1="700" y1="185" x2="700" y2="205" class="flow-line" marker-end="url(#arrow)"></line>
-        <line x1="640" y1="230" x2="530" y2="230" class="flow-line" marker-end="url(#arrow)"></line>
-        <line x1="700" y1="255" x2="700" y2="300" class="flow-line" marker-end="url(#arrow)"></line>
-
+        <!-- Zone A: CI/CD server -->
+        <rect x="10" y="8" width="980" height="166" rx="14" class="zone zone-ci"></rect>
+        <text x="25" y="22" class="zone-label">CI/CD &#183; Server A &#183; jenkins.run.place &#183; Jenkins + SonarQube in Docker</text>
         <g class="node node-dev">
-          <rect x="10" y="30" width="80" height="50" rx="10"></rect>
-          <text x="50" y="50" class="node-title">Dev</text>
-          <text x="50" y="66" class="node-sub">git push</text>
+          <rect x="25" y="45" width="90" height="50" rx="9"></rect>
+          <text x="70" y="63" class="node-title-sm">Developer</text>
+          <text x="70" y="78" class="node-sub">git push</text>
         </g>
-
         <g class="node node-git">
-          <rect x="185" y="25" width="100" height="60" rx="10"></rect>
-          <text x="235" y="50" class="node-title">GitHub</text>
-          <text x="235" y="66" class="node-sub">webhook</text>
+          <rect x="140" y="45" width="100" height="50" rx="9"></rect>
+          <text x="190" y="63" class="node-title-sm">GitHub</text>
+          <text x="190" y="78" class="node-sub">push webhook</text>
         </g>
-
         <g class="node node-jenkins">
-          <rect x="380" y="20" width="120" height="70" rx="10"></rect>
-          <text x="440" y="48" class="node-title">Jenkins</text>
-          <text x="440" y="64" class="node-sub">build &middot; push</text>
-          <text x="440" y="78" class="node-sub node-sub-dim">Server A</text>
+          <rect x="265" y="33" width="590" height="69" rx="10"></rect>
+          <text x="560" y="45" class="node-title-sm">Jenkins pipeline (Jenkinsfile)</text>
         </g>
-
-        <g class="node node-sonar">
-          <rect x="380" y="103" width="120" height="32" rx="8"></rect>
-          <text x="440" y="122" class="node-title-sm">SonarQube</text>
+        <g class="node node-stage">
+          <rect x="275" y="58" width="74" height="34" rx="7"></rect>
+          <text x="312" y="70" class="node-chip-name">Checkout</text>
+          <text x="312" y="83" class="node-chip-port">clean ws</text>
         </g>
-
+        <line x1="349" y1="75" x2="357" y2="75" class="flow-line-thin" marker-end="url(#arrow)"></line>
+        <g class="node node-stage node-stage-gate">
+          <rect x="357" y="58" width="74" height="34" rx="7"></rect>
+          <text x="394" y="70" class="node-chip-name">Unit tests</text>
+          <text x="394" y="83" class="node-chip-port">Jest &#183; 366</text>
+        </g>
+        <line x1="431" y1="75" x2="439" y2="75" class="flow-line-thin" marker-end="url(#arrow)"></line>
+        <g class="node node-stage node-stage-gate">
+          <rect x="439" y="58" width="74" height="34" rx="7"></rect>
+          <text x="476" y="70" class="node-chip-name">Quality gate</text>
+          <text x="476" y="83" class="node-chip-port">SonarQube</text>
+        </g>
+        <line x1="513" y1="75" x2="521" y2="75" class="flow-line-thin" marker-end="url(#arrow)"></line>
+        <g class="node node-stage">
+          <rect x="521" y="58" width="74" height="34" rx="7"></rect>
+          <text x="558" y="70" class="node-chip-name">Build</text>
+          <text x="558" y="83" class="node-chip-port">14 images</text>
+        </g>
+        <line x1="595" y1="75" x2="603" y2="75" class="flow-line-thin" marker-end="url(#arrow)"></line>
+        <g class="node node-stage node-stage-gate">
+          <rect x="603" y="58" width="74" height="34" rx="7"></rect>
+          <text x="640" y="70" class="node-chip-name">Trivy</text>
+          <text x="640" y="83" class="node-chip-port">HIGH/CRIT</text>
+        </g>
+        <line x1="677" y1="75" x2="685" y2="75" class="flow-line-thin" marker-end="url(#arrow)"></line>
+        <g class="node node-stage">
+          <rect x="685" y="58" width="74" height="34" rx="7"></rect>
+          <text x="722" y="70" class="node-chip-name">Push</text>
+          <text x="722" y="83" class="node-chip-port">Docker Hub</text>
+        </g>
+        <line x1="759" y1="75" x2="767" y2="75" class="flow-line-thin" marker-end="url(#arrow)"></line>
+        <g class="node node-stage">
+          <rect x="767" y="58" width="74" height="34" rx="7"></rect>
+          <text x="804" y="70" class="node-chip-name">Deploy</text>
+          <text x="804" y="83" class="node-chip-port">SSH &#183; .env</text>
+        </g>
         <g class="node node-registry">
-          <rect x="380" y="140" width="120" height="60" rx="10"></rect>
-          <text x="440" y="165" class="node-title">Registry</text>
-          <text x="440" y="181" class="node-sub">Docker Hub</text>
+          <rect x="880" y="45" width="100" height="50" rx="9"></rect>
+          <text x="930" y="63" class="node-title-sm">Docker Hub</text>
+          <text x="930" y="78" class="node-sub">image registry</text>
+        </g>
+        <line x1="115" y1="70" x2="140" y2="70" class="flow-line" marker-end="url(#arrow)"></line>
+        <line x1="240" y1="70" x2="265" y2="70" class="flow-line" marker-end="url(#arrow)"></line>
+        <line x1="855" y1="70" x2="880" y2="70" class="flow-line" marker-end="url(#arrow)"></line>
+        <g class="node node-plain">
+          <rect x="25" y="118" width="215" height="40" rx="9"></rect>
+          <text x="132.5" y="131" class="node-title-sm">Ansible playbooks</text>
+          <text x="132.5" y="146" class="node-sub">provision CI + deploy servers</text>
+        </g>
+        <g class="node node-sonar">
+          <rect x="405" y="118" width="145" height="40" rx="9"></rect>
+          <text x="477.5" y="131" class="node-title-sm">SonarQube 26.12</text>
+          <text x="477.5" y="146" class="node-sub">Sonar way gate</text>
+        </g>
+        <line x1="476" y1="92" x2="476" y2="118" class="flow-line" marker-end="url(#arrow)" marker-start="url(#arrow)"></line>
+        <g class="node node-plain">
+          <rect x="560" y="118" width="140" height="40" rx="9"></rect>
+          <text x="630" y="131" class="node-title-sm">Rollback job</text>
+          <text x="630" y="146" class="node-sub">redeploy any IMAGE_TAG</text>
         </g>
 
+        <!-- CI -> deploy server -->
+        <line x1="804" y1="92" x2="804" y2="200" class="flow-line" marker-end="url(#arrow)"></line>
+        <line x1="930" y1="95" x2="930" y2="200" class="flow-line" marker-end="url(#arrow)"></line>
+        <text x="796" y="188" class="edge-label edge-label-end">scp compose + .env &#183; ssh up -d</text>
+        <text x="922" y="188" class="edge-label edge-label-end">docker pull</text>
+
+        <!-- Zone B: deploy server -->
+        <rect x="160" y="200" width="830" height="400" rx="14" class="zone zone-prod"></rect>
+        <text x="175" y="214" class="zone-label">Deploy server &#183; AWS EC2 &#183; learning.run.place &#183; Docker Compose &#183; network app-net</text>
+        <g class="node node-ext">
+          <rect x="15" y="228" width="130" height="48" rx="9"></rect>
+          <text x="80" y="245" class="node-title-sm">Users</text>
+          <text x="80" y="260" class="node-sub">browser &#183; HTTPS :443</text>
+        </g>
+        <line x1="145" y1="252" x2="180" y2="252" class="flow-line" marker-end="url(#arrow)"></line>
         <g class="node node-server">
-          <rect x="640" y="140" width="120" height="45" rx="10"></rect>
-          <text x="700" y="160" class="node-title-sm">Deploy Server</text>
-          <text x="700" y="175" class="node-sub">nginx-proxy &middot; SSL</text>
+          <rect x="180" y="228" width="160" height="48" rx="9"></rect>
+          <text x="260" y="245" class="node-title-sm">nginx-proxy</text>
+          <text x="260" y="260" class="node-sub">TLS &#183; Let's Encrypt (acme)</text>
         </g>
-
         <g class="node node-live node-frontend">
-          <rect x="410" y="205" width="120" height="50" rx="10"></rect>
-          <text x="470" y="228" class="node-title-sm">Frontend</text>
-          <text x="470" y="242" class="node-sub">:80</text>
+          <rect x="370" y="228" width="180" height="48" rx="9"></rect>
+          <text x="460" y="245" class="node-title-sm">Frontend (nginx)</text>
+          <text x="460" y="260" class="node-sub">UI &#183; proxies /api &#183; gates /docs</text>
         </g>
-
         <g class="node node-live node-gateway">
-          <rect x="640" y="205" width="120" height="50" rx="10"></rect>
-          <text x="700" y="228" class="node-title-sm">API Gateway</text>
-          <text x="700" y="242" class="node-sub">:8080</text>
+          <rect x="580" y="228" width="190" height="48" rx="9"></rect>
+          <text x="675" y="245" class="node-title-sm">API Gateway :8080</text>
+          <text x="675" y="260" class="node-sub">JWT cookie check &#183; routing</text>
         </g>
+        <g class="node node-plain">
+          <rect x="800" y="228" width="170" height="48" rx="9"></rect>
+          <text x="885" y="245" class="node-title-sm">Swagger UI</text>
+          <text x="885" y="260" class="node-sub">/api-docs &#183; OpenAPI 3</text>
+        </g>
+        <line x1="340" y1="252" x2="370" y2="252" class="flow-line" marker-end="url(#arrow)"></line>
+        <line x1="550" y1="252" x2="580" y2="252" class="flow-line" marker-end="url(#arrow)"></line>
+        <line x1="770" y1="252" x2="800" y2="252" class="flow-line-mute"></line>
 
-        <g class="node node-mesh">
-          <rect x="20" y="300" width="960" height="105" rx="14"></rect>
-          <text x="50" y="322" class="node-mesh-label">12&#215; backend microservices</text>
-        </g>
+        <!-- gateway fan-out bus -->
+        <line x1="675" y1="276" x2="675" y2="290" class="flow-line"></line>
+        <line x1="255" y1="290" x2="810" y2="290" class="flow-line"></line>
+        <line x1="255" y1="290" x2="255" y2="305" class="flow-line" marker-end="url(#arrow)"></line>
+        <line x1="490" y1="290" x2="490" y2="305" class="flow-line" marker-end="url(#arrow)"></line>
+        <line x1="810" y1="290" x2="810" y2="305" class="flow-line" marker-end="url(#arrow)"></line>
 
-        <g class="node node-live node-svc" clip-path="url(#clip-svc-1)">
-          <title>user-service :3001</title>
-          <rect x="35" y="335" width="148" height="34" rx="8"></rect>
-          <text x="109" y="347" class="node-chip-name">user-service</text>
-          <text x="109" y="360" class="node-chip-port">:3001</text>
+        <g class="node node-group">
+          <rect x="180" y="305" width="150" height="150" rx="12"></rect>
+          <text x="192" y="318" class="node-mesh-label">Identity</text>
         </g>
-        <g class="node node-live node-svc" clip-path="url(#clip-svc-2)">
-          <title>product-service :3002</title>
-          <rect x="193" y="335" width="148" height="34" rx="8"></rect>
-          <text x="267" y="347" class="node-chip-name">product-service</text>
-          <text x="267" y="360" class="node-chip-port">:3002</text>
+        <g class="node node-group">
+          <rect x="345" y="305" width="290" height="150" rx="12"></rect>
+          <text x="357" y="318" class="node-mesh-label">Commerce</text>
         </g>
-        <g class="node node-live node-svc" clip-path="url(#clip-svc-3)">
-          <title>order-service :3003</title>
-          <rect x="351" y="335" width="148" height="34" rx="8"></rect>
-          <text x="425" y="347" class="node-chip-name">order-service</text>
-          <text x="425" y="360" class="node-chip-port">:3003</text>
+        <g class="node node-group">
+          <rect x="650" y="305" width="320" height="150" rx="12"></rect>
+          <text x="662" y="318" class="node-mesh-label">Support</text>
         </g>
-        <g class="node node-live node-svc" clip-path="url(#clip-svc-4)">
-          <title>cart-service :3004</title>
-          <rect x="509" y="335" width="148" height="34" rx="8"></rect>
-          <text x="583" y="347" class="node-chip-name">cart-service</text>
-          <text x="583" y="360" class="node-chip-port">:3004</text>
+        <g class="node node-live node-svc">
+          <title>auth-service :3009, schema auth_svc</title>
+          <rect x="190" y="328" width="130" height="34" rx="8"></rect>
+          <text x="255" y="340" class="node-chip-name">auth-service</text>
+          <text x="255" y="353" class="node-chip-port">:3009 &#183; bcrypt + JWT</text>
         </g>
-        <g class="node node-live node-svc" clip-path="url(#clip-svc-5)">
-          <title>inventory-service :3005</title>
-          <rect x="667" y="335" width="148" height="34" rx="8"></rect>
-          <text x="741" y="347" class="node-chip-name">inventory-service</text>
-          <text x="741" y="360" class="node-chip-port">:3005</text>
+        <g class="node node-live node-svc">
+          <title>user-service :3001, schema user_svc</title>
+          <rect x="190" y="370" width="130" height="34" rx="8"></rect>
+          <text x="255" y="382" class="node-chip-name">user-service</text>
+          <text x="255" y="395" class="node-chip-port">:3001</text>
         </g>
-        <g class="node node-live node-svc" clip-path="url(#clip-svc-6)">
-          <title>payment-service :3006</title>
-          <rect x="825" y="335" width="148" height="34" rx="8"></rect>
-          <text x="899" y="347" class="node-chip-name">payment-service</text>
-          <text x="899" y="360" class="node-chip-port">:3006</text>
+        <text x="255" y="430" class="group-note">admin role: ADMIN_USERNAMES</text>
+        <g class="node node-live node-svc">
+          <title>product-service :3002, schema product_svc</title>
+          <rect x="355" y="328" width="130" height="34" rx="8"></rect>
+          <text x="420" y="340" class="node-chip-name">product-service</text>
+          <text x="420" y="353" class="node-chip-port">:3002</text>
         </g>
-        <g class="node node-live node-svc" clip-path="url(#clip-svc-7)">
+        <g class="node node-live node-svc">
+          <title>cart-service :3004, schema cart_svc; reads product-service</title>
+          <rect x="495" y="328" width="130" height="34" rx="8"></rect>
+          <text x="560" y="340" class="node-chip-name">cart-service</text>
+          <text x="560" y="353" class="node-chip-port">:3004</text>
+        </g>
+        <g class="node node-live node-svc">
+          <title>order-service :3003, schema order_svc; runs the checkout saga</title>
+          <rect x="355" y="370" width="130" height="34" rx="8"></rect>
+          <text x="420" y="382" class="node-chip-name">order-service</text>
+          <text x="420" y="395" class="node-chip-port">:3003</text>
+        </g>
+        <g class="node node-live node-svc">
+          <title>inventory-service :3005, schema inventory_svc</title>
+          <rect x="495" y="370" width="130" height="34" rx="8"></rect>
+          <text x="560" y="382" class="node-chip-name">inventory-service</text>
+          <text x="560" y="395" class="node-chip-port">:3005</text>
+        </g>
+        <g class="node node-live node-svc">
+          <title>payment-service :3006, schema payment_svc; stores only last 4 digits</title>
+          <rect x="355" y="412" width="130" height="34" rx="8"></rect>
+          <text x="420" y="424" class="node-chip-name">payment-service</text>
+          <text x="420" y="437" class="node-chip-port">:3006 &#183; test gateway</text>
+        </g>
+        <text x="560" y="424" class="group-note">checkout saga:</text>
+        <text x="560" y="437" class="group-note">order &#8594; cart &#8594; stock &#8594; pay</text>
+        <g class="node node-live node-svc">
           <title>notification-service :3007</title>
-          <rect x="35" y="373" width="148" height="34" rx="8"></rect>
-          <text x="109" y="385" class="node-chip-name">notification-svc</text>
-          <text x="109" y="398" class="node-chip-port">:3007</text>
+          <rect x="660" y="328" width="145" height="34" rx="8"></rect>
+          <text x="732.5" y="340" class="node-chip-name">notification-service</text>
+          <text x="732.5" y="353" class="node-chip-port">:3007</text>
         </g>
-        <g class="node node-live node-svc" clip-path="url(#clip-svc-8)">
+        <g class="node node-live node-svc">
           <title>review-service :3008</title>
-          <rect x="193" y="373" width="148" height="34" rx="8"></rect>
-          <text x="267" y="385" class="node-chip-name">review-service</text>
-          <text x="267" y="398" class="node-chip-port">:3008</text>
+          <rect x="815" y="328" width="145" height="34" rx="8"></rect>
+          <text x="887.5" y="340" class="node-chip-name">review-service</text>
+          <text x="887.5" y="353" class="node-chip-port">:3008</text>
         </g>
-        <g class="node node-live node-svc" clip-path="url(#clip-svc-9)">
-          <title>auth-service :3009</title>
-          <rect x="351" y="373" width="148" height="34" rx="8"></rect>
-          <text x="425" y="385" class="node-chip-name">auth-service</text>
-          <text x="425" y="398" class="node-chip-port">:3009</text>
-        </g>
-        <g class="node node-live node-svc" clip-path="url(#clip-svc-10)">
+        <g class="node node-live node-svc">
           <title>shipping-service :3010</title>
-          <rect x="509" y="373" width="148" height="34" rx="8"></rect>
-          <text x="583" y="385" class="node-chip-name">shipping-service</text>
-          <text x="583" y="398" class="node-chip-port">:3010</text>
+          <rect x="660" y="370" width="145" height="34" rx="8"></rect>
+          <text x="732.5" y="382" class="node-chip-name">shipping-service</text>
+          <text x="732.5" y="395" class="node-chip-port">:3010</text>
         </g>
-        <g class="node node-live node-svc" clip-path="url(#clip-svc-11)">
+        <g class="node node-live node-svc">
           <title>search-service :3011</title>
-          <rect x="667" y="373" width="148" height="34" rx="8"></rect>
-          <text x="741" y="385" class="node-chip-name">search-service</text>
-          <text x="741" y="398" class="node-chip-port">:3011</text>
+          <rect x="815" y="370" width="145" height="34" rx="8"></rect>
+          <text x="887.5" y="382" class="node-chip-name">search-service</text>
+          <text x="887.5" y="395" class="node-chip-port">:3011</text>
         </g>
-        <g class="node node-live node-svc" clip-path="url(#clip-svc-12)">
-          <title>analytics-service :3012</title>
-          <rect x="825" y="373" width="148" height="34" rx="8"></rect>
-          <text x="899" y="385" class="node-chip-name">analytics-service</text>
-          <text x="899" y="398" class="node-chip-port">:3012</text>
+        <g class="node node-live node-svc">
+          <title>analytics-service :3012; aggregates user, order, product and auth</title>
+          <rect x="660" y="412" width="145" height="34" rx="8"></rect>
+          <text x="732.5" y="424" class="node-chip-name">analytics-service</text>
+          <text x="732.5" y="437" class="node-chip-port">:3012</text>
         </g>
+        <text x="887" y="424" class="group-note">analytics reads</text>
+        <text x="887" y="437" class="group-note">user &#183; order &#183; product &#183; auth</text>
+
+        <!-- data layer -->
+        <line x1="255" y1="455" x2="255" y2="470" class="flow-line-dot" marker-end="url(#arrow)"></line>
+        <line x1="490" y1="455" x2="490" y2="470" class="flow-line-dot" marker-end="url(#arrow)"></line>
+        <g class="node node-db">
+          <rect x="180" y="470" width="455" height="46" rx="9"></rect>
+          <text x="407.5" y="486" class="node-title-sm">PostgreSQL 16 &#183; one schema per service</text>
+          <text x="407.5" y="501" class="node-sub">7 schemas (*_svc): user &#183; product &#183; order &#183; cart &#183; inventory &#183; payment &#183; auth</text>
+        </g>
+        <g class="node node-plain">
+          <rect x="650" y="470" width="320" height="46" rx="9"></rect>
+          <text x="810" y="486" class="node-title-sm">Host volumes</text>
+          <text x="810" y="501" class="node-sub">./data/postgres &#183; ./logs/{payments,orders,auth}.log</text>
+        </g>
+        <line x1="635" y1="493" x2="650" y2="493" class="flow-line-mute"></line>
+
+        <!-- observability -->
+        <text x="180" y="528" class="zone-label">Observability</text>
+        <g class="node node-mon">
+          <rect x="180" y="536" width="146" height="44" rx="9"></rect>
+          <text x="253" y="551" class="node-title-sm">Prometheus</text>
+          <text x="253" y="566" class="node-sub">scrape /metrics &#183; alerts</text>
+        </g>
+        <g class="node node-mon">
+          <rect x="341" y="536" width="146" height="44" rx="9"></rect>
+          <text x="414" y="551" class="node-title-sm">node-exporter</text>
+          <text x="414" y="566" class="node-sub">host CPU &#183; RAM &#183; disk</text>
+        </g>
+        <g class="node node-mon">
+          <rect x="502" y="536" width="146" height="44" rx="9"></rect>
+          <text x="575" y="551" class="node-title-sm">cAdvisor</text>
+          <text x="575" y="566" class="node-sub">per-container usage</text>
+        </g>
+        <g class="node node-mon">
+          <rect x="663" y="536" width="146" height="44" rx="9"></rect>
+          <text x="736" y="551" class="node-title-sm">Promtail</text>
+          <text x="736" y="566" class="node-sub">ships ./logs + docker</text>
+        </g>
+        <g class="node node-mon">
+          <rect x="824" y="536" width="146" height="44" rx="9"></rect>
+          <text x="897" y="551" class="node-title-sm">Loki</text>
+          <text x="897" y="566" class="node-sub">log store</text>
+        </g>
+        <line x1="736" y1="516" x2="736" y2="536" class="flow-line-dot" marker-end="url(#arrow)"></line>
+        <line x1="809" y1="558" x2="824" y2="558" class="flow-line" marker-end="url(#arrow)"></line>
+        <g class="node node-ext node-grafana">
+          <rect x="15" y="536" width="130" height="44" rx="9"></rect>
+          <text x="80" y="551" class="node-title-sm">Grafana</text>
+          <text x="80" y="566" class="node-sub">local PC &#183; dashboards</text>
+        </g>
+        <line x1="145" y1="558" x2="180" y2="558" class="flow-line" marker-end="url(#arrow)"></line>
+
+        <!-- legend -->
+        <line x1="180" y1="622" x2="210" y2="622" class="flow-line" marker-end="url(#arrow)"></line>
+        <text x="216" y="622" class="legend-text">request / pipeline flow</text>
+        <line x1="390" y1="622" x2="420" y2="622" class="flow-line-dot"></line>
+        <text x="426" y="622" class="legend-text">SQL / file access</text>
+        <g class="node node-live node-svc legend-swatch"><rect x="570" y="615" width="22" height="14" rx="4"></rect></g>
+        <text x="598" y="622" class="legend-text">running container (health: section below)</text>
       </svg>
     </div>
   </section>
