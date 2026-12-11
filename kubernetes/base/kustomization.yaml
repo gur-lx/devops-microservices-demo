@@ -1,0 +1,73 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: microservices
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: microservices-demo
+    includeSelectors: false
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - postgres.yaml
+  - api-gateway.yaml
+  - frontend.yaml
+  - user-service.yaml
+  - product-service.yaml
+  - order-service.yaml
+  - cart-service.yaml
+  - inventory-service.yaml
+  - payment-service.yaml
+  - notification-service.yaml
+  - review-service.yaml
+  - auth-service.yaml
+  - shipping-service.yaml
+  - search-service.yaml
+  - analytics-service.yaml
+  - hpa.yaml
+  - pdb.yaml
+  - ingress.yaml
+  - networkpolicy.yaml
+# secret.example.yaml is deliberately NOT listed: create the real Secret `app-secrets` yourself.
+images:
+  - name: docker.io/gurlx/api-gateway
+    newName: docker.io/gurlx/api-gateway
+    newTag: latest
+  - name: docker.io/gurlx/frontend
+    newName: docker.io/gurlx/frontend
+    newTag: latest
+  - name: docker.io/gurlx/user-service
+    newName: docker.io/gurlx/user-service
+    newTag: latest
+  - name: docker.io/gurlx/product-service
+    newName: docker.io/gurlx/product-service
+    newTag: latest
+  - name: docker.io/gurlx/order-service
+    newName: docker.io/gurlx/order-service
+    newTag: latest
+  - name: docker.io/gurlx/cart-service
+    newName: docker.io/gurlx/cart-service
+    newTag: latest
+  - name: docker.io/gurlx/inventory-service
+    newName: docker.io/gurlx/inventory-service
+    newTag: latest
+  - name: docker.io/gurlx/payment-service
+    newName: docker.io/gurlx/payment-service
+    newTag: latest
+  - name: docker.io/gurlx/notification-service
+    newName: docker.io/gurlx/notification-service
+    newTag: latest
+  - name: docker.io/gurlx/review-service
+    newName: docker.io/gurlx/review-service
+    newTag: latest
+  - name: docker.io/gurlx/auth-service
+    newName: docker.io/gurlx/auth-service
+    newTag: latest
+  - name: docker.io/gurlx/shipping-service
+    newName: docker.io/gurlx/shipping-service
+    newTag: latest
+  - name: docker.io/gurlx/search-service
+    newName: docker.io/gurlx/search-service
+    newTag: latest
+  - name: docker.io/gurlx/analytics-service
+    newName: docker.io/gurlx/analytics-service
+    newTag: latest
