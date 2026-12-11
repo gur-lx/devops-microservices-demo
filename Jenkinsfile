@@ -137,30 +137,43 @@ pipeline {
             steps {
                 script {
                     timedStage('SonarQube Analysis') {
-                        def scannerHome = tool 'SonarScanner'
+                        // The scanner runs in its own container (like the unit tests), NOT inside the
+                        // jenkins container. The analysis needs ~1.7 GB (scanner JVM + the JS analyzer's
+                        // Node.js process). Inside jenkins' 2000m cgroup, next to Jenkins' own JVM, that
+                        // got the whole jenkins container OOM-killed and restarted, and the build hung
+                        // (#89 heap OOM, #90 "Resuming build after Jenkins restart"). In a separate
+                        // container an out-of-memory only fails this stage; Jenkins keeps running.
+                        //   --network container:jenkins  same network as Jenkins, so SONAR_HOST_URL
+                        //                                (http://sonarqube:9000/sonar) resolves.
+                        //   -e SONAR_TOKEN/SONAR_HOST_URL passed by name: the token is not on a command line.
+                        //   SONAR_USER_HOME on jenkins_home caches the analyzer plugins between builds.
+                        //   javaOpts / node.maxspace keep the engine JVM and Node.js heaps at 512 MB each.
                         withSonarQubeEnv('SonarQube') {
                             withCredentials([string(credentialsId: 'sonarqube-token', variable: 'SONAR_TOKEN')]) {
-                                // SonarScanner CLI 6+ downloads its own JRE and runs the analysis in a second JVM
-                                // (the "scanner engine"). SONAR_SCANNER_OPTS only sizes the small launcher JVM;
-                                // the engine's heap is set with sonar.scanner.javaOpts. Without it the engine got
-                                // the JVM default and failed with "OutOfMemoryError: Java heap space" while
-                                // unpacking the JavaScript analyzer's Node.js runtime (build #89).
-                                withEnv(["SONAR_SCANNER_OPTS=-Xmx1024m"]) {
-                                    sh """
-                                        ${scannerHome}/bin/sonar-scanner \
-                                          -Dsonar.scanner.javaOpts=-Xmx1024m \
-                                          -Dsonar.projectKey=devops-microservices-demo \
-                                          -Dsonar.projectName='DevOps Microservices Demo' \
-                                          -Dsonar.projectVersion=${IMAGE_TAG} \
-                                          -Dsonar.sources=services \
-                                          -Dsonar.exclusions=**/node_modules/**,**/package-lock.json \
-                                          -Dsonar.tests=tests \
-                                          -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info \
-                                          -Dsonar.coverage.exclusions=services/frontend/**,services/api-gateway/openapi.js \
-                                          -Dsonar.host.url=\$SONAR_HOST_URL \
-                                          -Dsonar.token=\$SONAR_TOKEN
-                                    """
-                                }
+                                sh """
+                                    docker run --rm \
+                                      --user "\$(id -u):\$(id -g)" \
+                                      --memory 2g --memory-swap 3g \
+                                      --network container:jenkins \
+                                      -e SONAR_TOKEN -e SONAR_HOST_URL \
+                                      -e SONAR_USER_HOME=/var/jenkins_home/.sonar-scanner-docker \
+                                      -v jenkins_home:/var/jenkins_home \
+                                      -w "\$WORKSPACE" \
+                                      sonarsource/sonar-scanner-cli:12.5.0.4351_8.5.0 \
+                                      sonar-scanner \
+                                        -Dsonar.projectBaseDir="\$WORKSPACE" \
+                                        -Dsonar.working.directory="\$WORKSPACE/.scannerwork" \
+                                        -Dsonar.scanner.javaOpts=-Xmx512m \
+                                        -Dsonar.javascript.node.maxspace=512 \
+                                        -Dsonar.projectKey=devops-microservices-demo \
+                                        -Dsonar.projectName='DevOps Microservices Demo' \
+                                        -Dsonar.projectVersion=${IMAGE_TAG} \
+                                        -Dsonar.sources=services \
+                                        '-Dsonar.exclusions=**/node_modules/**,**/package-lock.json' \
+                                        -Dsonar.tests=tests \
+                                        -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info \
+                                        -Dsonar.coverage.exclusions=services/frontend/**,services/api-gateway/openapi.js
+                                """
                             }
                         }
                     }
