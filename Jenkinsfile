@@ -140,9 +140,15 @@ pipeline {
                         def scannerHome = tool 'SonarScanner'
                         withSonarQubeEnv('SonarQube') {
                             withCredentials([string(credentialsId: 'sonarqube-token', variable: 'SONAR_TOKEN')]) {
+                                // SonarScanner CLI 6+ downloads its own JRE and runs the analysis in a second JVM
+                                // (the "scanner engine"). SONAR_SCANNER_OPTS only sizes the small launcher JVM;
+                                // the engine's heap is set with sonar.scanner.javaOpts. Without it the engine got
+                                // the JVM default and failed with "OutOfMemoryError: Java heap space" while
+                                // unpacking the JavaScript analyzer's Node.js runtime (build #89).
                                 withEnv(["SONAR_SCANNER_OPTS=-Xmx1024m"]) {
                                     sh """
                                         ${scannerHome}/bin/sonar-scanner \
+                                          -Dsonar.scanner.javaOpts=-Xmx1024m \
                                           -Dsonar.projectKey=devops-microservices-demo \
                                           -Dsonar.projectName='DevOps Microservices Demo' \
                                           -Dsonar.projectVersion=${IMAGE_TAG} \
