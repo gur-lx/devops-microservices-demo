@@ -1,0 +1,71 @@
+# kind / local overlay: images are built locally and loaded with `kind load docker-image`
+# (see ../../scripts/build-and-load.sh), so they are never pulled from the registry.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: docker.io/gurlx/frontend
+    newName: docker.io/gurlx/frontend
+    newTag: local
+  - name: docker.io/gurlx/api-gateway
+    newName: docker.io/gurlx/api-gateway
+    newTag: local
+  - name: docker.io/gurlx/user-service
+    newName: docker.io/gurlx/user-service
+    newTag: local
+  - name: docker.io/gurlx/product-service
+    newName: docker.io/gurlx/product-service
+    newTag: local
+  - name: docker.io/gurlx/order-service
+    newName: docker.io/gurlx/order-service
+    newTag: local
+  - name: docker.io/gurlx/cart-service
+    newName: docker.io/gurlx/cart-service
+    newTag: local
+  - name: docker.io/gurlx/inventory-service
+    newName: docker.io/gurlx/inventory-service
+    newTag: local
+  - name: docker.io/gurlx/payment-service
+    newName: docker.io/gurlx/payment-service
+    newTag: local
+  - name: docker.io/gurlx/notification-service
+    newName: docker.io/gurlx/notification-service
+    newTag: local
+  - name: docker.io/gurlx/review-service
+    newName: docker.io/gurlx/review-service
+    newTag: local
+  - name: docker.io/gurlx/auth-service
+    newName: docker.io/gurlx/auth-service
+    newTag: local
+  - name: docker.io/gurlx/shipping-service
+    newName: docker.io/gurlx/shipping-service
+    newTag: local
+  - name: docker.io/gurlx/search-service
+    newName: docker.io/gurlx/search-service
+    newTag: local
+  - name: docker.io/gurlx/analytics-service
+    newName: docker.io/gurlx/analytics-service
+    newTag: local
+patches:
+  # Never try to pull the :local images.
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
+  # Small cluster: HPAs start at 1 replica (still scale up to 5).
+  - target:
+      kind: HorizontalPodAutoscaler
+    patch: |-
+      - op: replace
+        path: /spec/minReplicas
+        value: 1
+  # Reachable at http://localhost:<port> through the kind port mapping, plain HTTP, no TLS.
+  - target:
+      kind: Ingress
+      name: frontend
+    patch: |-
+      - op: remove
+        path: /spec/rules/0/host

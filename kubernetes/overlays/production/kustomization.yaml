@@ -1,0 +1,26 @@
+# Production overlay. Pick the image tag Jenkins built (same tag as IMAGE_TAG in Compose):
+#
+#   cd kubernetes/overlays/production
+#   for s in frontend api-gateway user-service product-service order-service cart-service \
+#            inventory-service payment-service notification-service review-service auth-service \
+#            shipping-service search-service analytics-service; do
+#     kustomize edit set image docker.io/gurlx/$s=docker.io/gurlx/$s:<tag>
+#   done
+#   kubectl apply -k .
+#
+# (`kubectl kustomize` renders the manifest; `kubectl apply -k` applies it. `kustomize edit` needs the
+# standalone kustomize binary, or edit the `images:` list below by hand.)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+patches:
+  # Two replicas for the entry points so a rolling update or a node drain never removes the only pod.
+  # (api-gateway is also managed by its HPA, min 2; the HPA takes over after the first scale event.)
+  - target:
+      kind: Deployment
+      name: frontend|api-gateway
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2

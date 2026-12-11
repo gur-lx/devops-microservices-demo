@@ -278,3 +278,11 @@ focus. Natural next steps, roughly in order of value for a training journey:
 Each of these is its own self-contained lesson — don't try to do all of them
 at once. Get steps 1–5 above (basic 2-server CI/CD) working end-to-end
 first; that's the core DevOps skill this repo is built to teach.
+
+---
+## Kubernetes (alternative setup)
+
+The `kubernetes/` folder contains Kustomize manifests that run the same images on Kubernetes
+(Deployments, HPAs, Ingress, NetworkPolicies, PostgreSQL StatefulSet) plus kind scripts for a local test.
+See [kubernetes/README.md](kubernetes/README.md). The Docker Compose setup described in this guide is
+unchanged and remains the production deployment.
