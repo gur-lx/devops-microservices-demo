@@ -1,0 +1,207 @@
+\renewcommand{\thetable}{A.\arabic{table}}\setcounter{table}{0}
+\renewcommand{\thelstlisting}{A.\arabic{lstlisting}}
+\chapter*{Appendix}
+\addcontentsline{toc}{chapter}{Appendix}
+
+\section*{Appendix A: Jenkins Pipeline Stages}
+\addcontentsline{toc}{section}{Appendix A: Jenkins Pipeline Stages}
+Table~\ref{tab:app-stages} lists the stages of the \texttt{Jenkinsfile}. The post-deploy health check runs inside the deploy stage, and rollback is a separate job (\texttt{Jenkinsfile.rollback}).
+
+\begin{table}[htbp]
+\centering
+\caption{Jenkins pipeline stages}\label{tab:app-stages}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Stage} & \textbf{What it does} & \textbf{Fails when}\\
+\midrule
+Checkout & Removes root-owned Terraform leftovers through a short-lived container, then checks out the repository & The checkout or the clean-up fails\\
+Unit tests & Runs \texttt{npm ci} and \texttt{npm test} (Jest and supertest, with coverage) in a \texttt{node:20-alpine} container & Any test fails\\
+SonarQube Analysis & Runs the scanner in its own container with an explicit heap, using the coverage report & The scanner reports an error, such as an invalid token\\
+Quality Gate & Waits for the SonarQube result for the project & The gate status is not OK\\
+Build images & Builds one image per service from the \texttt{./services} context, tagged with the build tag and \texttt{latest} & A Docker build fails\\
+Trivy image scan & Scans every image for fixable HIGH and CRITICAL vulnerabilities and archives one report per image & Any image has such a finding that is not in \texttt{.trivyignore}\\
+Push images & Logs in to Docker Hub with a Jenkins credential and pushes both tags & Login or push fails\\
+Deploy to server & Writes a mode 0600 \texttt{.env} from Jenkins credentials, copies the Compose file over SSH, pulls, starts, then runs \texttt{wait-healthy.sh 180 5} & Copy, pull or start fails, or a container is not healthy within 180~s\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The excerpt below is the core of the Trivy stage (\texttt{Jenkinsfile}). It scans each image, keeps the report and collects the names of the failing images so that all of them are shown before the stage fails.
+
+\begin{lstlisting}[caption={Trivy scan loop from the Jenkinsfile},label={lst:trivy}]
+failed=""
+for svc in $SERVICES; do
+  echo "=== Trivy: $REGISTRY/$svc:$IMAGE_TAG ==="
+  rc=0
+  docker run --rm \
+    -v /var/run/docker.sock:/var/run/docker.sock \
+    -v trivy-cache:/root/.cache/ \
+    -v jenkins_home:/var/jenkins_home \
+    aquasec/trivy:0.77.0 image \
+      --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+      --ignorefile "$WORKSPACE/.trivyignore" \
+      --exit-code 1 --no-progress \
+      "$REGISTRY/$svc:$IMAGE_TAG" > "trivy-reports/$svc.txt" || rc=$?
+  cat "trivy-reports/$svc.txt"
+  if [ "$rc" -ne 0 ]; then failed="$failed $svc"; fi
+done
+if [ -n "$failed" ]; then
+  echo "Trivy found fixable HIGH/CRITICAL vulnerabilities (or failed) in:$failed"
+  exit 1
+fi
+\end{lstlisting}
+
+\section*{Appendix B: Docker Compose and Kubernetes Setups}
+\addcontentsline{toc}{section}{Appendix B: Docker Compose and Kubernetes Setups}
+Table~\ref{tab:app-compare} compares the production Compose setup with the Kubernetes alternative in \texttt{kubernetes/} (taken from \texttt{kubernetes/README.md}).
+
+\begin{table}[htbp]
+\centering
+\caption{Compose production setup compared with the Kubernetes alternative}\label{tab:app-compare}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Aspect} & \textbf{Compose production} & \textbf{Kubernetes alternative}\\
+\midrule
+Scaling & One container per service, fixed & \texttt{replicas} per Deployment and HPAs for the gateway, product and order services (2 to 5 pods at 70\% CPU)\\
+Self-healing & \texttt{restart: unless-stopped} on the same host & Liveness and readiness probes; failed pods are rescheduled onto other nodes\\
+Rolling updates & \texttt{docker compose up -d} recreates containers; a short outage per service is possible & \texttt{RollingUpdate} with \texttt{maxUnavailable: 0}, readiness gates and a \texttt{preStop} sleep\\
+Rollback & Re-run the Jenkins rollback job with an older tag & \texttt{kubectl rollout undo deployment/<name>}\\
+Secrets & \texttt{.env} file written by Jenkins on the server & Secret \texttt{app-secrets} referenced with \texttt{secretKeyRef}, not stored in git\\
+Networking & Bridge network \texttt{app-net}; nginx-proxy and acme-companion for TLS & Service per workload, Ingress, default-deny NetworkPolicies with explicit allow rules\\
+Storage & Bind mounts \texttt{./data/postgres} and \texttt{./logs} & PostgreSQL StatefulSet with a 1~Gi PersistentVolumeClaim\\
+Monitoring & Prometheus scrapes container names & Scrape annotations on pods; metrics-server feeds the HPAs\\
+Cost and complexity & One host and a few files & Needs a cluster and more objects; pays off with several nodes and zero-downtime needs\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The files of the Kubernetes setup (\texttt{find kubernetes -type f | sort}) are listed below.
+
+\begin{lstlisting}[caption={Files in the kubernetes/ directory},label={lst:ktree}]
+kubernetes/README.md
+kubernetes/base/analytics-service.yaml
+kubernetes/base/api-gateway.yaml
+kubernetes/base/auth-service.yaml
+kubernetes/base/cart-service.yaml
+kubernetes/base/configmap.yaml
+kubernetes/base/frontend.yaml
+kubernetes/base/hpa.yaml
+kubernetes/base/ingress.yaml
+kubernetes/base/inventory-service.yaml
+kubernetes/base/kustomization.yaml
+kubernetes/base/namespace.yaml
+kubernetes/base/networkpolicy.yaml
+kubernetes/base/notification-service.yaml
+kubernetes/base/order-service.yaml
+kubernetes/base/payment-service.yaml
+kubernetes/base/pdb.yaml
+kubernetes/base/postgres.yaml
+kubernetes/base/product-service.yaml
+kubernetes/base/review-service.yaml
+kubernetes/base/search-service.yaml
+kubernetes/base/secret.example.yaml
+kubernetes/base/shipping-service.yaml
+kubernetes/base/user-service.yaml
+kubernetes/docs/verification.md
+kubernetes/overlays/local/kustomization.yaml
+kubernetes/overlays/production/kustomization.yaml
+kubernetes/scripts/build-and-load.sh
+kubernetes/scripts/kind-down.sh
+kubernetes/scripts/kind-up.sh
+kubernetes/scripts/smoke-test.sh
+\end{lstlisting}
+
+\section*{Appendix C: REST API Endpoints}
+\addcontentsline{toc}{section}{Appendix C: REST API Endpoints}
+Table~\ref{tab:app-api} lists the endpoints exposed by the API gateway, taken from \texttt{services/api-gateway/openapi.js} and the gateway's authentication rule: every write (any method other than GET or HEAD) and the per-user reads \texttt{/api/cart}, \texttt{/api/orders/mine} and \texttt{/api/payments/mine} need a valid session. Endpoints under \texttt{/api/auth} are checked by the authentication service itself. The interactive documentation is served at \texttt{/api-docs}.
+
+\begingroup\singlespacing\small
+\begin{longtable}{@{}l>{\raggedright\arraybackslash}p{5.0cm}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{3.0cm}@{}}
+\caption{REST API endpoints of the gateway}\label{tab:app-api}\\
+\toprule
+\textbf{Method} & \textbf{Path} & \textbf{Service} & \textbf{Auth required}\\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Method} & \textbf{Path} & \textbf{Service} & \textbf{Auth required}\\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+GET & /health, /version & api-gateway & No\\
+GET & /api-docs, /api-docs.json & api-gateway & No\\
+GET & /api/health/\{service\} & each service & No\\
+GET & /api/users, /api/users/\{id\} & user-service & No\\
+POST & /api/users & user-service & Yes\\
+GET & /api/products, /api/products/categories, /api/products/\{id\} & product-service & No\\
+GET & /api/orders, /api/orders/\{id\} & order-service & No\\
+GET & /api/orders/mine & order-service & Yes\\
+POST & /api/orders, /api/orders/checkout & order-service & Yes\\
+GET & /api/cart & cart-service & Yes\\
+POST, DELETE & /api/cart & cart-service & Yes\\
+PATCH, DELETE & /api/cart/\{productId\} & cart-service & Yes\\
+GET & /api/inventory, /api/inventory/\{id\} & inventory-service & No\\
+GET & /api/payments, /api/payments/\{id\} & payment-service & No (public fields only)\\
+GET & /api/payments/mine & payment-service & Yes\\
+GET & /api/notifications & notification-service & No\\
+POST & /api/notifications & notification-service & Yes\\
+GET & /api/reviews & review-service & No\\
+POST & /api/reviews & review-service & Yes\\
+POST & /api/auth/register, /api/auth/login, /api/auth/logout & auth-service & No\\
+GET & /api/auth/me & auth-service & Yes (session)\\
+GET & /api/auth/accounts/count & auth-service & No\\
+GET, PATCH, DELETE & /api/auth/admin/accounts[/\{id\}] & auth-service & Yes (admin role)\\
+GET & /api/auth/admin/stats & auth-service & Yes (admin role)\\
+GET & /api/shipments, /api/shipments/\{id\} & shipping-service & No\\
+GET & /api/search & search-service & No\\
+GET & /api/stats & analytics-service & No\\
+\end{longtable}
+\endgroup
+
+% ======================================================================
+\chapter*{Annexure I}
+\addcontentsline{toc}{chapter}{Annexure I: Training Completion Certificate}
+\begin{center}\textbf{Training Completion Certificate (AppSmartz, Mohali)}\end{center}
+\todobox[0.6\textheight]{signed training completion certificate from AppSmartz}
+
+\chapter*{Annexure II}
+\addcontentsline{toc}{chapter}{Annexure II: GitHub Repository and Live URLs}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}X@{}}
+\toprule
+\textbf{Item} & \textbf{Location}\\
+\midrule
+Source repository & \url{https://github.com/gur-lx/devops-microservices-demo}\\
+Live application & \url{https://learning.run.place}\\
+API documentation & \url{https://learning.run.place/api-docs}\\
+Jenkins (CI) & \url{https://jenkins.run.place}\\
+SonarQube & \url{https://jenkins.run.place/sonar}\\
+Container images & \texttt{docker.io/gurlx/<service>:<tag>}\\
+\bottomrule
+\end{tabularx}
+
+\vspace{0.5cm}
+\begin{center}
+\todobox[0.4\textheight]{GitHub pull-request history (closed and merged PRs, \texttt{gh pr list --state all})}
+\end{center}
+
+\chapter*{Annexure III}
+\addcontentsline{toc}{chapter}{Annexure III: Weekly Progress and DSR Summary}
+Table~\ref{tab:app-dsr} summarises the work month by month. Entries for September to December come from the dates of the git commits and merged pull requests. Months without commits are left for the student to complete from the daily status reports (DSR) kept at AppSmartz.
+
+\begin{table}[htbp]
+\centering
+\caption{Month-wise work summary}\label{tab:app-dsr}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.4cm}X@{}}
+\toprule
+\textbf{Month} & \textbf{Work done}\\
+\midrule
+June 2026 (from 29th) & \textbf{[to complete from DSR]}\\
+July 2026 & \textbf{[to complete from DSR]}\\
+August 2026 & \textbf{[to complete from DSR]}\\
+September 2026 & First commit and frontend dashboard; 10 further microservices and the API gateway with SSL-ready deployment; Ansible playbooks; Prometheus, Loki and Grafana; domain and Docker Hub set-up; SonarQube stages and quality gate; Jenkins reverse proxy with TLS; Google Chat notifications; Terraform EC2 demo; login portal on PostgreSQL with daily S3 backups; roles and access management; Sonar findings fixed (pull requests \#1 to \#22)\\
+October 2026 & SonarQube analysis token fix; knowledge base and security audit; frontend hardened against XSS (pull request \#23)\\
+November 2026 & \textbf{[to complete from DSR]}\\
+December 2026 & Move to the new deploy server; Terraform stage disabled; workspace clean-up fix; blocking quality gate restored; Jest and supertest tests with coverage; shared service kit; test-mode payment gateway; admin roles and page; per-service Prometheus metrics and Grafana dashboards; Trivy scan, post-deploy health check and rollback job; backups with restore; Kubernetes (Kustomize) set-up; SonarScanner moved to its own container (pull requests \#24 to \#41)\\
+\bottomrule
+\end{tabularx}
+\end{table}

@@ -1,0 +1,360 @@
+% Chapter 2: Requirement Analysis and System Specification
+\chapter{Requirement Analysis and System Specification}
+
+This chapter states what the system must do and under which conditions. It first checks that the project is feasible, then gives the software requirement specification (SRS), explains how each requirement is validated, lists the difficulties that were expected and met, and names the development model that was used.
+
+\section{Feasibility Study}
+A feasibility study asks whether the project can be completed with the available skills, money, tools and time. The four usual aspects are considered in turn.
+
+\subsection{Technical Feasibility}
+Every tool in the project is open source or has a free tier, is widely documented, and runs on Linux. The core of the system is Node.js \cite{nodejs} with Express \cite{express} and PostgreSQL \cite{postgres}, packaged with Docker \cite{docker} and started with Docker Compose \cite{compose}. The pipeline uses Jenkins \cite{jenkins}, SonarQube \cite{sonarqube} and Trivy \cite{trivy}. Monitoring uses Prometheus \cite{prometheus}, Loki \cite{loki} and Grafana \cite{grafana}. The author had used JavaScript and SQL in coursework and learned the DevOps tools during the training with the help of the mentor.
+
+The main technical risk was memory. The Jenkins server has two virtual CPUs and 3.7~GB of RAM, and it has to run Jenkins, SonarQube (three Java processes and a database), the Jest tests and Docker builds. Early builds were killed by the Linux out-of-memory killer. This was solved by adding 4~GB of swap, by setting memory limits on the Jenkins and SonarQube containers (\texttt{ci/docker-compose.yml}), and by running the tests and the SonarQube scanner in their own short-lived containers with their own limits. The deploy server runs fifteen application containers plus the proxy and the monitoring agents, and fits because each Node.js service is small and Grafana runs on a developer's computer instead. These measures show that the project is technically feasible on small servers.
+
+Second, the Kubernetes setup needs a cluster, but it is validated without one by checking all manifests with kubeconform \cite{kubeconform} (114 of 114 objects pass) and can be tried locally with kind \cite{kind}. It is therefore not a technical barrier to the main deliverable.
+
+\subsection{Economic Feasibility}
+No software licence is required. The recurring costs come from cloud servers, a domain name and storage. Table~\ref{tab:cost} lists them.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Cost items of the project}
+\label{tab:cost}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Item} & \textbf{What is used} & \textbf{Cost basis}\\
+\midrule
+CI server (Server A) & One Amazon EC2 instance (2 vCPU, 3.7~GB RAM) in region \texttt{ap-southeast-2} & Charged per hour while the instance runs; the instance can be stopped when not in use\\
+Deploy server (Server B) & One Amazon EC2 instance with an Elastic IP address & Charged per hour; an Elastic IP is free while attached to a running instance\\
+Domain name & Subdomains of \texttt{run.place} (\texttt{learning}, \texttt{jenkins}) & Low or no cost; the exact price is not recorded in the repository\\
+TLS certificates & Let's Encrypt \cite{letsencrypt} & Free\\
+Image registry & Docker Hub, public repositories under \texttt{gurlx} & Free tier\\
+Source hosting & GitHub, one public repository & Free tier\\
+Backups & Amazon S3 bucket, encrypted objects, local copies kept three days & Charged per GB stored; the database is a few megabytes\\
+Monitoring & Prometheus, Loki, Promtail, cAdvisor and node-exporter on Server B; Grafana on the developer's PC & No licence cost; Grafana uses no server resources\\
+Terraform demo instance & \texttt{t3.micro} (default in \texttt{terraform/variables.tf}) & Disabled since the AWS account changed, so no cost now\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two servers were chosen on purpose. Running the CI tools on the same host as the application would let a heavy build starve the live site. The cost is two small instances, and no other paid service is needed. The project is therefore affordable for a student, and the largest cost is the compute time of the two instances. Stopping the CI instance between work sessions reduces it further.
+
+\subsection{Operational Feasibility}
+The system is easy to operate by one person. The whole stack is described in a few files: \texttt{docker-compose.prod.yml}, the \texttt{Jenkinsfile}, \texttt{Jenkinsfile.rollback}, the Ansible playbooks, and the monitoring configuration. A new developer can start the full application on a laptop with one command, \texttt{docker compose up}. A normal release needs no manual step: pushing to GitHub is enough. When something goes wrong, the health check fails the build, an alert fires, and the rollback job restores the previous version. The \texttt{GUIDE.md}, \texttt{KNOWLEDGE.md} and per-folder README files record how to build the servers from scratch. The end users need only a web browser.
+
+\subsection{Schedule Feasibility}
+The training ran from 29 June 2026 to 31 December 2026, about six months. The work was divided into stages that each ended with a working, deployed result: the services and gateway, the pipeline and the domain, monitoring, the shop with database and authentication, testing and quality gates, security scanning and rollback, backups, and the Kubernetes setup. Because each stage delivered something usable, a late stage could be reduced without losing earlier ones. The detailed schedule is given in Chapter~4 (Table~\ref{tab:schedule}). The project was completed within the training period.
+
+\section{Software Requirement Specification Document}
+
+\subsection{Purpose and Scope}
+\textbf{Purpose.} This SRS defines the requirements of the Cloud-Native Microservices Platform. It is written for the author, the mentor, the college guide and the examiners, and it is the reference against which the finished system is checked in Chapter~5.
+
+\textbf{Scope.} The system comprises a web shop made of twelve backend services, an API gateway, a frontend and a PostgreSQL database; the delivery pipeline that builds, tests, scans and deploys it; and the observability, backup and rollback tools that operate it. The system is deployed with Docker Compose on one server. A Kubernetes description of the same application is included as an alternative and is not the production deployment.
+
+The following are outside the scope of the system:
+\begin{itemize}[itemsep=2pt]
+  \item real payment processing. The gateway works in test mode and no money moves;
+  \item e-mail or SMS delivery. The notification service only records messages;
+  \item multi-region or multi-server production, and auto-scaling in production (this exists only in the Kubernetes manifests);
+  \item distributed tracing;
+  \item provisioning of cloud servers from the pipeline (the Terraform stage is disabled, and the servers were created by hand and configured with Ansible).
+\end{itemize}
+
+\textbf{Definitions.} \emph{FR} means functional requirement and \emph{NFR} means non-functional requirement. \emph{Saga} is a sequence of local transactions, each with a compensating action, used instead of a distributed transaction \cite{garcia1987saga}. \emph{Quality gate} is a pass or fail rule applied to the results of code analysis.
+
+\subsection{Users and Actors}
+Five kinds of actors use the system. Figure~\ref{fig:usecase} shows what each of them can do.
+\begin{itemize}[itemsep=2pt]
+  \item \textbf{Visitor.} A person who is not signed in. A visitor can see the landing page, browse the product catalogue, search, register and sign in.
+  \item \textbf{Registered user.} A signed-in customer. A user can manage a cart, check out with a test card, and see their own orders and payments.
+  \item \textbf{Admin.} A registered user whose user name is listed in the \texttt{ADMIN\_USERNAMES} setting. An admin has the rights of a registered user and can also open the roles page to list, change and delete accounts, and see the platform statistics. API documentation is open to any signed-in user.
+  \item \textbf{Developer.} The engineer who changes the code, pushes it to GitHub, starts the rollback job and looks at the dashboards and alerts.
+  \item \textbf{Jenkins.} An automated actor. It reacts to a push, runs the pipeline and deploys the result. It also posts the build result to a Google Chat space.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.9,
+  uc/.style={draw,ellipse,fill=blue!6,align=center,font=\scriptsize,inner sep=1.5pt,minimum width=3.4cm,minimum height=0.85cm},
+  act/.style={draw,rounded corners=2pt,fill=orange!15,align=center,font=\footnotesize,minimum width=2.2cm,minimum height=0.9cm},
+  line/.style={thick,gray!70!black}]
+  % system boundary
+  \draw[dashed,rounded corners=6pt,fill=gray!4] (-4.3,-5.6) rectangle (4.3,3.6);
+  \node[font=\footnotesize\bfseries] at (0,3.25) {Cloud-native shop and delivery platform};
+  % left column use cases
+  \node[uc] (u1) at (-2.2,2.5) {Browse and search\\products};
+  \node[uc] (u2) at (-2.2,1.2) {Register / sign in};
+  \node[uc] (u3) at (-2.2,-0.1) {Manage cart};
+  \node[uc] (u4) at (-2.2,-1.4) {Check out and pay\\(test card)};
+  \node[uc] (u5) at (-2.2,-2.7) {View own orders\\and payments};
+  \node[uc] (u12) at (-2.2,-4.0) {Test, scan, build,\\deploy, health check};
+  % right column use cases
+  \node[uc] (u6) at (2.2,2.5) {Read API docs\\(Swagger, signed in)};
+  \node[uc] (u7) at (2.2,1.2) {Manage roles\\and accounts};
+  \node[uc] (u8) at (2.2,-0.1) {View platform\\statistics};
+  \node[uc] (u9) at (2.2,-1.4) {Push code to GitHub};
+  \node[uc] (u10) at (2.2,-2.7) {Redeploy an\\earlier build};
+  \node[uc] (u11) at (2.2,-4.0) {View dashboards\\and alerts};
+  % actors
+  \node[act] (visitor) at (-7.2,2.5) {Visitor};
+  \node[act] (user) at (-7.2,-0.6) {Registered\\user};
+  \node[act] (jenkins) at (-7.2,-4.0) {Jenkins};
+  \node[act] (admin) at (7.2,1.2) {Admin};
+  \node[act] (dev) at (7.2,-2.7) {Developer};
+  % links
+  \draw[line] (visitor) -- (u1);
+  \draw[line] (visitor.south east) -- (u2);
+  \draw[line] (user.north east) -- (u2);
+  \draw[line] (user) -- (u3);
+  \draw[line] (user) -- (u4);
+  \draw[line] (user.south east) -- (u5);
+  \draw[line] (jenkins) -- (u12);
+  \draw[line] (admin.north west) -- (u6);
+  \draw[line] (admin) -- (u7);
+  \draw[line] (admin.south west) -- (u8);
+  \draw[line] (dev.north west) -- (u9);
+  \draw[line] (dev) -- (u10);
+  \draw[line] (dev.south west) -- (u11);
+\end{tikzpicture}
+\caption{Use case diagram showing the actors and their main use cases}
+\label{fig:usecase}
+\end{figure}
+
+\subsection{Functional Requirements}
+Table~\ref{tab:func-req} lists the functional requirements. Each has an identifier that is used in the validation cases of Section~\ref{sec:validation} and in the results chapter.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Functional Requirements Summary}
+\label{tab:func-req}
+\begin{tabularx}{\linewidth}{@{}p{1.2cm}X p{3cm}@{}}
+\toprule
+\textbf{ID} & \textbf{Requirement} & \textbf{Actor}\\
+\midrule
+FR-01 & A visitor can register with a user name, e-mail and password, and the password is stored only as a bcrypt hash. & Visitor\\
+FR-02 & A user can sign in and out. Sign-in sets a signed JWT in an HttpOnly cookie, and \texttt{/api/auth/me} returns the current account. & Registered user\\
+FR-03 & The shop lists products, shows one product, lists categories and supports search by text. & Visitor\\
+FR-04 & A signed-in user can add, change, remove and clear items in a personal cart that is stored in the database. & Registered user\\
+FR-05 & A signed-in user can check out the cart. The order service must reserve stock, charge the card and save the order, and must release the stock if the charge fails. & Registered user\\
+FR-06 & The payment service accepts a test card, validates it, returns a receipt, and stores only the brand and the last four digits. It never stores the full number or CVC. & Registered user\\
+FR-07 & A user can list their own orders (\texttt{/orders/mine}) and payments (\texttt{/payments/mine}). & Registered user\\
+FR-08 & The inventory service keeps stock counts and exposes internal reserve and release operations that cannot be reached from the internet. & System\\
+FR-09 & An admin can list, change the role of, and delete accounts, and can view the platform statistics. The routes reject other users with an error. & Admin\\
+FR-10 & Every service exposes \texttt{GET /health}, and the gateway exposes \texttt{/health}, \texttt{/version} and a health route for each service. & System\\
+FR-11 & The gateway routes \texttt{/api/<resource>} to the right service and checks the session where the route needs it. & System\\
+FR-12 & The Swagger UI and the OpenAPI document are available only after sign-in. & Registered user, Admin\\
+FR-13 & The dashboard shows the health of every service and lets a user send test requests. & Visitor\\
+FR-14 & Each service exports request counts and latency histograms at a metrics endpoint, and Prometheus raises alerts for a service that is down, an error rate above 5\%, and high 95th percentile latency. & Developer\\
+FR-15 & A push to GitHub starts the pipeline, which tests, analyses, builds, scans, publishes and deploys all images. & Jenkins\\
+FR-16 & The pipeline fails when a unit test fails, when the SonarQube quality gate is not passed, or when Trivy finds a fixable high or critical vulnerability. & Jenkins\\
+FR-17 & After deployment, the pipeline checks that every container is running and healthy, and fails the build otherwise. & Jenkins\\
+FR-18 & A rollback job redeploys the images of an earlier build number without building anything. & Developer\\
+FR-19 & The database and logs are backed up daily, the archive is uploaded to S3, and a restore script can recover the data. & Developer\\
+FR-20 & The platform is served over HTTPS on \texttt{learning.run.place} with automatic certificate renewal. & Visitor\\
+FR-21 & The repository contains Kubernetes manifests (Kustomize base, local and production overlays) for the same application. & Developer\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Non-Functional Requirements}
+The non-functional requirements describe how well the system must work. Table~\ref{tab:nfr} gives them with a target that can be checked.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Non-Functional Requirements}
+\label{tab:nfr}
+\begin{tabularx}{\linewidth}{@{}p{1.3cm}p{2.7cm}X@{}}
+\toprule
+\textbf{ID} & \textbf{Attribute} & \textbf{Requirement and target}\\
+\midrule
+NFR-01 & Security: network & Only ports 80, 443 and 22 are open to the public. No backend service or the database is published on the host; Prometheus and Loki ports are limited to the developer's IP address.\\
+NFR-02 & Security: authentication & Passwords are hashed with bcrypt. The session token is a JWT in an HttpOnly cookie. The gateway refuses to start if \texttt{JWT\_SECRET} is shorter than 16 characters.\\
+NFR-03 & Security: secrets & Passwords, tokens and keys are held in Jenkins credentials and written to a \texttt{.env} file on the server with mode 600. They are not stored in Git.\\
+NFR-04 & Security: card data & Full card numbers and CVC values are never stored or logged (PCI-DSS \cite{pcidss}).\\
+NFR-05 & Security: dependencies and images & No fixable high or critical vulnerability remains in any published image, except those listed with a reason in \texttt{.trivyignore}.\\
+NFR-06 & Quality & The SonarQube quality gate is passed on every build, and line coverage stays above 95\%.\\
+NFR-07 & Reliability & Containers restart after a crash (\texttt{restart: unless-stopped}). A service failure does not stop the other services.\\
+NFR-08 & Consistency & A failed checkout leaves no reserved stock and no charged payment.\\
+NFR-09 & Performance & A gateway request on an idle server completes in well under 100 ms. The measured figures are in Chapter~5.\\
+NFR-10 & Portability & The whole stack starts with one command on any machine with Docker and Docker Compose. The same images run on Kubernetes.\\
+NFR-11 & Reproducibility & Images are tagged with the Jenkins build number, so any build can be redeployed exactly.\\
+NFR-12 & Observability & Metrics are kept at 15 second resolution, container logs are searchable in Loki, and the dashboard has no panels that show no data.\\
+NFR-13 & Recoverability & A restore from the latest backup must reproduce the database. The recovery point is at most one day (daily backup).\\
+NFR-14 & Maintainability & Services share a common start-up kit, each has its own \texttt{package.json}, and the configuration is read from environment variables \cite{twelvefactor}.\\
+NFR-15 & Resource limits & The CI server (3.7~GB RAM) must complete a build without Jenkins being killed. Each container has a memory limit.\\
+NFR-16 & Usability & The interface works in current Chrome and Firefox, and has a light and a dark theme.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Hardware and Software Requirements}
+Three kinds of machine take part in the project: the developer's computer, the CI server and the deploy server. Their requirements are given in Tables~\ref{tab:hw-req} and~\ref{tab:sw-req}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Hardware requirements}
+\label{tab:hw-req}
+\begin{tabularx}{\linewidth}{@{}p{3cm}p{5.4cm}X@{}}
+\toprule
+\textbf{Machine} & \textbf{Specification} & \textbf{Role}\\
+\midrule
+Development machine & 4 or more cores, 8~GB RAM or more, 20~GB free disk, Ubuntu Linux 24.04 or later & Edit code, run the unit tests, start the full stack with Docker Compose, run Grafana\\
+CI server (Server A) & Amazon EC2, 2 vCPU, 3.7~GB RAM, 4~GB swap, region \texttt{ap-southeast-2} & Jenkins, SonarQube and its database, Docker builds, unit tests, Trivy scans\\
+Deploy server (Server B) & Amazon EC2, 2 vCPU, about 4~GB RAM, Elastic IP address, ports 80, 443 and 22 open & Production Docker Compose stack, Prometheus, Loki, Promtail, cAdvisor, node-exporter, backup cron job\\
+Storage and network & An Amazon S3 bucket, a public IPv4 address and a DNS record for the domain & Backups, public access\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Software requirements}
+\label{tab:sw-req}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{3cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Software} & \textbf{Version} & \textbf{Used on and for}\\
+\midrule
+Ubuntu Linux & 24.04 or later & All machines\\
+Node.js & 20 (Alpine image) & Services and gateway; development machine\\
+Express & 4.x & HTTP framework of each service\\
+PostgreSQL & 16 (Alpine image) & Shared database, schema per service\\
+Docker Engine and Compose v2 & 24 or later & Development, CI and deploy servers\\
+Jenkins & LTS & CI server: pipeline\\
+SonarQube Community & Current release & CI server: code analysis and quality gate\\
+Trivy & 0.77.0 & CI server: image scanning\\
+Jest and supertest & Current & Unit tests\\
+nginx-proxy and acme-companion & Latest & Deploy server: reverse proxy, TLS\\
+Prometheus, Loki, Promtail & Latest & Deploy server: metrics and logs\\
+Grafana & Latest & Development machine: dashboards\\
+Ansible & 2.x & Server configuration\\
+Terraform & 1.x & Provisioning (stage disabled)\\
+kubectl, kind, kubeconform & Current & Kubernetes validation on the development machine\\
+Git and GitHub & Git 2.x & Version control, pull requests, webhook\\
+Web browser & Chrome or Firefox & Users, Swagger UI, dashboards\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{External Interfaces}
+\textbf{User interface.} The frontend is a set of static HTML, CSS and JavaScript pages served by Nginx. Pages include the landing page with the architecture diagram, the shop, the cart and checkout, the account page, the admin page, and the documentation page. All pages use the same header and a light or dark theme.
+
+\textbf{Software interfaces.} The services talk to each other and to the gateway over HTTP with JSON bodies. Services reach PostgreSQL through the \texttt{pg} client and the \texttt{DATABASE\_URL} setting. The API is described in OpenAPI 3 \cite{openapi}. Internal routes under \texttt{/internal/} (stock reserve and release, charge and refund) are not routed by the gateway.
+
+\textbf{External services.} The pipeline uses the following outside services.
+\begin{itemize}[itemsep=2pt]
+  \item GitHub: source code, pull requests, and a webhook that starts Jenkins.
+  \item Docker Hub: storage of the 14 images.
+  \item Let's Encrypt: certificates through the ACME protocol \cite{rfc8555}.
+  \item Amazon S3: encrypted backups.
+  \item Google Chat: build and backup notifications through a webhook.
+  \item The SonarQube server, which calls Jenkins back through a webhook when an analysis has finished.
+\end{itemize}
+
+\textbf{Hardware and network interfaces.} Jenkins reaches the deploy server over SSH on port 22 with a key held as a Jenkins credential. Public traffic enters on ports 80 and 443 only. The Jenkins web interface is served at \url{https://jenkins.run.place} and SonarQube at \texttt{/sonar} on the same host, both behind an Nginx reverse proxy.
+
+\section{Validation}
+\label{sec:validation}
+Each requirement is validated by a check that can be repeated and that gives a pass or fail result. The checks are of five kinds.
+\begin{enumerate}[itemsep=3pt]
+  \item \textbf{Unit and API tests.} Jest and supertest tests start each service in memory and call its routes. There are 366 tests with about 99.75\% line coverage. They check the status codes, the responses and the error cases for FR-01 to FR-12, including the rejection of non-admin users (FR-09), the saga rollback (FR-05, NFR-08) and the rule that card numbers are not stored (FR-06, NFR-04). The tests run in the pipeline in a separate container, and a single failure stops the build (FR-16).
+  \item \textbf{Static analysis and quality gate.} SonarQube analyses the service code and the test coverage report. The build waits for the gate result and fails if it is not OK, which covers NFR-06 and NFR-14 and also catches security hotspots and code smells before the code is built.
+  \item \textbf{Image scanning.} Trivy scans each of the 14 images for known vulnerabilities and fails on any fixable high or critical finding (NFR-05). The table of results is kept as a build artefact.
+  \item \textbf{Post-deploy health check.} After the deployment, \texttt{wait-healthy.sh} polls the server every 5 seconds for up to 180 seconds until every container is running and, where a health check is defined, healthy. If not, the build fails (FR-10, FR-17, NFR-07).
+  \item \textbf{Manual and observed checks.} Some requirements are checked by direct observation: the HTTPS certificate on the live site (FR-20), the closed ports (NFR-01), the dashboard panels (FR-14, NFR-12), a restore from a backup (FR-19, NFR-13), a rollback to an earlier tag (FR-18), and the validity of the Kubernetes manifests with kubeconform (FR-21).
+\end{enumerate}
+
+Performance targets (NFR-09) are validated with a load test using ApacheBench \cite{ab} at 10, 25, 50 and 100 concurrent requests, and the results are reported in Chapter~5.
+
+Table~\ref{tab:validation} lists the individual test cases, the requirement each covers, the expected result and the outcome. The test techniques and the test plan are described in Chapter~4.
+
+\section{Expected Hurdles}
+Because the project runs on small, shared and partly self-managed infrastructure, several problems were expected, and most of them did occur. Table~\ref{tab:hurdles} summarises them and the way each was handled. The paragraphs after it add detail for the most important ones.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Hurdles met during the project and how they were handled}
+\label{tab:hurdles}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{4.8cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Hurdle} & \textbf{Effect} & \textbf{Handling}\\
+\midrule
+Low RAM on the CI server & Linux out-of-memory killer stopped the Jenkins process during builds & 4~GB swap, memory limits on Jenkins, SonarQube and the database, scanner and tests in separate containers\\
+Jenkins script sandbox & Pipeline failed because of rejected method calls (for example \texttt{System.\allowbreak nanoTime()}) & Removed the rejected calls, used shell commands and plain Groovy, and avoided JSON libraries that the sandbox blocks\\
+Docker-outside-of-Docker paths & Containers started from Jenkins could not see files at the paths Jenkins used & Mounted the \texttt{jenkins\_\allowbreak home} volume by name and set the work directory to the workspace path\\
+SonarQube upgrade & Newer release reported 38 new issues and the gate failed; the scanner token was refused with HTTP 401 & Fixed all issues, passed the token explicitly, added the webhook to Jenkins\\
+TLS and reverse proxy & Certificates could not be issued until DNS and the proxy were correct; WebSocket warning for SonarQube & Used \texttt{nginx-proxy} with \texttt{acme-companion}; corrected the proxy configuration for Jenkins and SonarQube\\
+Secrets in the repository & Infrastructure details were committed in the Jenkinsfile; the first version had hard-coded demo credentials & Moved secrets to Jenkins credentials, wrote the \texttt{.env} on the server with mode 600, ignored \texttt{*.pem}\\
+Workspace clean-up & Checkout failed with ``Failed to delete workspace'' because earlier Terraform containers running as root had left root-owned files & Removed the root-owned cache with a short-lived container before checkout; ran containers as the Jenkins user\\
+AWS account change & The Terraform stage could not run & Disabled the stage and kept the code and README\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Low memory on the CI server.} The CI server has 3.7~GB of RAM for Jenkins and SonarQube, which itself runs a web server, a compute engine and an embedded search process. When the SonarQube scanner ran inside the Jenkins container it needed about 1.7~GB, and the container was killed and restarted in the middle of builds. The build then hung with the message that Jenkins had been restarted. The scanner now runs as a separate container with a limit of 2~GB of memory and 3~GB including swap, and its Java and Node.js heaps are set to 512~MB each. An out-of-memory error now fails only that stage and does not stop Jenkins. The memory limits in \texttt{ci/docker-compose.yml} keep the sum of the Jenkins, SonarQube and database limits below the capacity of RAM and swap together. This is a trade-off: swap is stored on disk, so the build is slower, and a larger instance would be the real fix.
+
+\textbf{Jenkins script sandbox.} Jenkins runs pipeline code in a sandbox that blocks methods that have not been approved. Calls such as \texttt{System.nanoTime()} and the Groovy JSON parser were rejected one after another and each time failed the whole pipeline before the first stage. The stage timing code was rewritten to use only approved calls, and a variable shared between stages had to be declared with the \texttt{@Field} annotation. The lesson was to test pipeline changes on a branch before merging.
+
+\textbf{Docker-outside-of-Docker paths.} Jenkins runs in a container and uses the host's Docker daemon through the mounted socket. A command such as \texttt{docker run -v \$WORKSPACE:/work} is sent to the host daemon, which looks for the path on the host, where it does not exist. The fix was to mount the named volume \texttt{jenkins\_home} and set the working directory to the workspace path inside it, so both containers see the same files.
+
+\textbf{SonarQube upgrade.} After SonarQube was upgraded, the analysis found 38 open issues (for example in the use of core module names, nested conditional expressions and the complexity of one frontend function) and the quality gate failed on new issues. They were fixed in code, and the pipeline was made strict so that an analysis error or a gate that is not OK fails the build before any image is made. Earlier, the stage had been made non-blocking while the token problem was investigated, which let a broken analysis pass silently.
+
+\textbf{TLS and public access.} Let's Encrypt issues a certificate only when the domain points at the server and port 80 is reachable. The \texttt{acme-companion} container obtains and renews certificates for the container that declares a \texttt{VIRTUAL\_HOST}. The Jenkins and SonarQube sites needed their own reverse proxy and a setting for WebSocket upgrades.
+
+\textbf{Secrets.} The first security review found hard-coded credentials, a fake token, committed server details and a weak \texttt{.gitignore}. The values now come from Jenkins credentials (\texttt{postgres-password}, \texttt{jwt-secret}, the SSH key, the SonarQube token and the chat webhook). The Kubernetes setup reads the same values from a Secret that is created by command and is not stored in Git.
+
+\section{SDLC Model to be Used}
+The project followed an iterative Agile approach with continuous integration and delivery. Work was divided into small increments, usually one feature or one fix per branch. Each increment was developed on a branch, opened as a pull request, built and checked by the pipeline, merged into the main branch and deployed to the live site. The git history shows this rhythm: more than forty pull requests were merged during the project. After each deployment, the dashboards and the feedback of the mentor decided what to do next. Figure~\ref{fig:sdlc} shows the cycle.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.95]
+  \node[st] (plan) at (0,3.2) {Plan\\small increment};
+  \node[st] (code) at (3.6,2.2) {Code\\branch, tests};
+  \node[st] (build) at (4.4,-0.6) {Build and test\\Jest, SonarQube};
+  \node[st] (scan) at (2.0,-2.8) {Scan\\Trivy images};
+  \node[st] (deploy) at (-2.0,-2.8) {Deploy\\health check};
+  \node[st] (monitor) at (-4.4,-0.6) {Monitor\\metrics, alerts};
+  \node[st] (review) at (-3.6,2.2) {Review\\mentor, feedback};
+  \draw[arr] (plan) -- (code);
+  \draw[arr] (code) -- (build);
+  \draw[arr] (build) -- (scan);
+  \draw[arr] (scan) -- (deploy);
+  \draw[arr] (deploy) -- (monitor);
+  \draw[arr] (monitor) -- (review);
+  \draw[arr] (review) -- (plan);
+  \draw[darr] (deploy.south) -- ++(0,-0.6) node[below,font=\scriptsize]{rollback on failure} ;
+  \node[font=\footnotesize\itshape,align=center] at (0,0.2) {one iteration\\(days, not months)};
+\end{tikzpicture}
+\caption{Iterative SDLC cycle with continuous integration and delivery}
+\label{fig:sdlc}
+\end{figure}
+
+\textbf{Why not the waterfall model.} The waterfall model completes each phase (requirements, design, coding, testing, deployment) in turn, and returns to an earlier phase only at great cost. It suits projects with fixed and well-understood requirements. This project did not fit that description, for three reasons.
+\begin{enumerate}[itemsep=2pt]
+  \item The author was learning the tools while building. Many design decisions (for example how to run the SonarQube scanner, or whether to keep Grafana on the server) could be made only after trying them and seeing the memory use.
+  \item Requirements grew with feedback. The project started with in-memory services and later needed a database, authentication, payments, security scanning and backups. A model that fixes the scope at the start would not have allowed this.
+  \item The product is a delivery pipeline. A pipeline makes small, frequent and low-risk releases cheap, so working in small increments uses its strength, and an automated rollback makes mistakes cheap to reverse \cite{humble2010,forsgren2018}.
+\end{enumerate}
+
+\textbf{How the model was applied.} The iterations were short and ended with a deployed result. Requirements for each iteration were written as a short list of changes, the pull request held the code and tests, the pipeline acted as the test phase, and the post-deploy check and dashboards acted as the first review of the result. Practices from Extreme Programming and DevOps were used: automated tests, small commits, continuous integration, and infrastructure kept in version control. Documentation was updated in the same pull request as the code (\texttt{KNOWLEDGE.md}, \texttt{GUIDE.md} and the folder README files). The model has a cost: without a fixed plan it is easy to keep adding features, so each iteration had to end with a working, tested and deployed state before the next began.
+
+\textbf{Iterations in practice.} Table~\ref{tab:iterations} lists the main iterations of the training period. Each one ended with a merged pull request and a green pipeline run, and the dates come from the Git history and the pull request list (the project schedule is shown in Fig.~\ref{fig:gantt}).
+\begin{table}[htbp]
+\centering
+\caption{Main development iterations and their deployed result}
+\label{tab:iterations}
+\small
+\begin{tabularx}{\linewidth}{@{}l l X@{}}
+\toprule
+\textbf{Iteration} & \textbf{Period (2026)} & \textbf{Deployed result}\\
+\midrule
+1 & Jun--Aug & Learning; Dockerised services, gateway and dashboard running locally with Compose\\
+2 & Sep & Jenkins pipeline with SonarQube, nginx-proxy and Let's Encrypt, Google Chat alerts, Terraform demo (PRs \#1--\#17)\\
+3 & Sep--Oct & Login portal, roles, protected documentation, monitoring with Prometheus, Loki and Grafana (PRs \#18--\#23)\\
+4 & 1--8 Dec & PostgreSQL, JWT authentication, shop, cart and checkout saga, test-mode payments, blocking quality gate (PRs \#24--\#32)\\
+5 & 8--9 Dec & Admin roles, metrics and alerts, backups, Trivy, health check and rollback (PRs \#33--\#37)\\
+6 & 10--11 Dec & Kubernetes setup, SonarQube scanner fixes, detailed architecture page (PRs \#38--\#41)\\
+\bottomrule
+\end{tabularx}
+\end{table}

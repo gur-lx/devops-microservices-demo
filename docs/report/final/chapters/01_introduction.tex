@@ -1,0 +1,164 @@
+% Chapter 1: Introduction
+\chapter{Introduction}
+
+\section{Introduction to Project}
+This report describes a cloud-native microservices platform and the delivery pipeline around it. The platform is a small online shop made of twelve backend services, an API gateway, a web frontend and a PostgreSQL database. It runs in containers on a public server and is reachable at \url{https://learning.run.place}. Every change to the source code is built, tested, scanned, deployed and checked by an automated Jenkins pipeline, and every running service reports metrics and logs that are shown on a Grafana dashboard.
+
+The project was carried out during six months of industrial training at AppSmartz, Mohali, where the author worked as a DevOps intern in the backend and DevOps team under the guidance of the Tech Lead. In that team the author saw how software travels from a developer's laptop to a production system: the application is split into loosely coupled services, each change is verified automatically, public traffic enters through a reverse proxy, and the health of the running system is measured all the time. College courses explain data structures, databases and the development of a single application well. They say little about how an organisation runs many services reliably, ships changes safely and notices when something breaks. This project closes that gap by building the whole chain at a scale that fits a training period, and by running it for real instead of only describing it.
+
+The project began as a stateless demonstration. At the time of the midterm report the twelve services held their data in memory, the login was a placeholder and the dashboard only displayed sample records. Since then the application has become a working shop. Visitors can register and sign in, browse products, fill a cart and pay at a checkout. The order, cart, inventory and payment services cooperate through a saga so that stock is reserved and money is charged consistently, and a rollback is performed when a step fails \cite{garcia1987saga,richardson2018}. Data is stored in PostgreSQL 16 with one schema per service. The payment service works in test mode and keeps only the last four digits of a card, in line with the PCI-DSS rules \cite{pcidss}. An administrator page manages user roles, and the API documentation (Swagger/OpenAPI \cite{openapi}) is available only after sign-in.
+
+The delivery side has grown in the same way. The pipeline now runs 366 Jest unit tests with about 99.75\% line coverage, a blocking SonarQube quality gate, a Trivy scan of every image, a health check after each deployment, and a separate rollback job. Each service exposes Prometheus metrics, alert rules watch for failures, the database is backed up to Amazon S3, and a Grafana dashboard with 38 panels summarises the state of the system. Alongside the production Docker Compose deployment, the repository also contains a complete Kubernetes setup (Kustomize base with local and production overlays) so that the same images can be run on a cluster.
+
+The remainder of this chapter states the category of the project, its objectives, the problem it addresses, the need for it, the system it replaces, the proposed system and the features that distinguish it. Chapter~2 analyses requirements and feasibility, and the later chapters describe the design, implementation, results and conclusions.
+
+\section{Project Category}
+The project belongs to the following categories.
+\begin{itemize}[itemsep=2pt]
+  \item \textbf{Industrial training project.} It was done as the six-month industrial training (TR-104) of the B.Tech Computer Science and Engineering programme, in a working engineering team, with a mentor from the company and a guide from the college.
+  \item \textbf{DevOps.} The main subject is the path from source code to a monitored production system: continuous integration, continuous delivery, quality and security checks, infrastructure as code, observability, backup and rollback \cite{humble2010,forsgren2018}.
+  \item \textbf{Cloud-native web application.} The application is built from small services packaged as container images, configured through environment variables and designed to be replaced and restarted at any time \cite{newman2021,twelvefactor}.
+  \item \textbf{Internet-based system.} Users reach it through a browser over HTTPS on a public domain. The servers run on Amazon EC2 instances.
+  \item \textbf{Application and infrastructure.} The work covers both the application code (Node.js services and a browser frontend) and the infrastructure that builds, runs and watches it (Jenkins, Docker Compose, Kubernetes manifests, Prometheus, Loki, Grafana, Ansible and Terraform).
+\end{itemize}
+
+\section{Objectives}
+The objectives below start from those in the approved synopsis. They are stated so that each one can be checked against the finished system, and Chapter~5 reports the result for each.
+\begin{enumerate}[itemsep=3pt,label=\textbf{O\arabic*.}]
+  \item \textbf{Build the shop as independent services.} Implement twelve Node.js/Express services, each in its own container with a \texttt{/health} endpoint, behind one API gateway. Seven of them use the shared PostgreSQL database, each in its own schema, and none is published on the host network.
+  \item \textbf{Provide a working shop with safe checkout.} Support registration, sign-in with a bcrypt-hashed password and a JWT in an HttpOnly cookie, a product catalogue, a persistent cart, and a checkout saga across the order, cart, inventory and payment services. Stock must never go negative, and a failed payment must release the reserved stock.
+  \item \textbf{Automate delivery from every commit.} A single Jenkins pipeline must check out the code, run the unit tests, analyse the code with SonarQube, build 14 images, scan them with Trivy, push them to Docker Hub and deploy them to the server over SSH, without manual steps.
+  \item \textbf{Stop bad changes before production.} Fail the build if any unit test fails, if the SonarQube quality gate is not passed, or if Trivy finds a fixable high or critical vulnerability. Fail the deployment if any container is not running and healthy within 180 seconds.
+  \item \textbf{Cover the code with automated unit tests.} Write Jest tests for every service so that line coverage is above 95\%. The finished suite has 366 tests with about 99.75\% line coverage.
+  \item \textbf{Serve the platform securely on a public domain.} Provide HTTPS with automatically renewed Let's Encrypt certificates \cite{rfc8555,letsencrypt}, keep every backend service off the public network, and keep secrets out of the source repository.
+  \item \textbf{Make the system observable.} Export request counts and latencies from every service, scrape them with Prometheus, collect logs with Loki and Promtail, define alert rules for service failure, high error rate and high latency, and present the data on a Grafana dashboard.
+  \item \textbf{Make the system recoverable.} Back up the database and logs to S3 with a restore script, and provide a rollback job that redeploys any earlier image tag.
+  \item \textbf{Show a second deployment target.} Provide Kubernetes manifests for the same images, with autoscaling, disruption budgets and network policies, validated against the Kubernetes schemas, while Docker Compose remains the production deployment.
+  \item \textbf{Automate servers and document the work.} Keep Ansible playbooks and Terraform code for server set-up, and document the system in the repository, in Swagger/OpenAPI, and in this report.
+\end{enumerate}
+
+\section{Problem Formulation}
+A monolithic application is built, tested and released as a single unit. A small change to one feature forces the whole application to be rebuilt and redeployed, a fault in one module can stop everything, and the parts cannot be scaled or released independently \cite{newman2021,fowler2014}. Manual deployment adds further risk. Steps are forgotten or done in a different order, the test and production environments drift apart, secrets are copied by hand, and afterwards nobody can say with certainty which version is running.
+
+The problem addressed in this project is how to design, build and operate a system in which these risks are reduced. More exactly, the following questions have to be answered.
+\begin{enumerate}[itemsep=2pt]
+  \item How can the functions of a shop be divided into services that own their data and still complete a business transaction, such as a purchase, that touches four of them?
+  \item How can every commit be turned into a running, verified deployment without manual steps, while stopping changes that are broken, insecure or of poor quality?
+  \item How can the system be exposed on the public internet over HTTPS while keeping the internal services and the database private, and while keeping passwords, tokens and card data safe?
+  \item How can the people operating the system see when a service fails or slows down, recover the data after a loss, and return to an earlier version after a bad release?
+  \item How can all of this be done on small, cheap servers, where memory is the scarce resource?
+\end{enumerate}
+
+\section{Identification/Recognition of Need}
+Several needs led to this project.
+
+\textbf{Need for faster and safer releases.} Industry surveys of delivery performance report that teams which deploy often, with automated tests and short lead times, also have fewer failures and recover faster \cite{forsgren2018}. A pipeline that checks every commit makes frequent releases possible without relying on the care of one person.
+
+\textbf{Need for independent services.} A system that is split along business capabilities can be changed, scaled and recovered one part at a time \cite{newman2021}. It also brings new problems, such as distributed transactions, service discovery and many more things to monitor, which engineers need to learn to handle.
+
+\textbf{Need for security in the pipeline.} Weak access control, vulnerable components and poor handling of secrets are among the most common causes of web application incidents \cite{owasp2021}. The security review of an earlier version of this project found hard-coded credentials, a fake token, a vulnerable dependency and unescaped output in the frontend (recorded in \texttt{SECURITY.md}). Fixing these and then preventing their return through static analysis, image scanning and tests is part of the need.
+
+\textbf{Need for visibility and recovery.} A system that cannot be observed cannot be operated. During this project the deploy server was killed several times by the Linux out-of-memory killer before limits and monitoring were added. Metrics, logs, alerts, backups and rollback are therefore requirements and not extras.
+
+\textbf{Need for practical skills.} The training aims to build employable skills with the tools used in industry: Docker, Jenkins, Kubernetes, Prometheus and Grafana, Terraform and Ansible. Building and running a complete system teaches how these tools fit together in a way that using each one in isolation does not.
+
+\section{Existing System}
+The system that this project replaces is the usual way a small web application is built and released.
+
+\textbf{Monolithic application.} All features (users, products, orders, payments and so on) live in one code base and one process, and share one database. The whole application is packaged and started together.
+
+\textbf{Manual build and deployment.} A developer builds the application on a laptop, copies the files to the server with \texttt{scp} or \texttt{rsync}, connects with SSH, installs dependencies and restarts the process. Configuration and secrets are edited by hand on the server. Testing is done by hand, if at all.
+
+\textbf{Little monitoring.} The state of the server is checked by logging in and reading log files. A failure is usually noticed when a user reports it.
+
+\textbf{Drawbacks.} The main weaknesses of this arrangement are listed below.
+\begin{itemize}[itemsep=2pt]
+  \item A change to one module needs a full rebuild and redeployment, so releases are large, infrequent and risky.
+  \item A bug or memory leak in one module can bring down the whole application.
+  \item The application can only be scaled as a whole, even if only one feature is under load.
+  \item Manual steps are slow and error-prone. Servers drift apart, and nobody can tell exactly which version is running.
+  \item Quality and security checks depend on someone remembering to run them.
+  \item There is no automatic way to go back to an earlier version, and a failed deployment may leave the site half updated.
+  \item Secrets are shared by hand, and are easily committed to the repository by mistake.
+  \item Without metrics and central logs, faults are found late and are hard to diagnose.
+  \item Backups, if any, are copies of files made by hand, and have never been tested by a restore.
+\end{itemize}
+
+\section{Proposed System}
+The proposed system replaces the monolith with independent containers and replaces manual work with a pipeline. Figure~\ref{fig:proposed} shows the main parts in one picture, and the paragraphs after it describe them.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.5cm and 0.35cm]
+  % runtime path
+  \node[ext] (user) {Browser\\(users)};
+  \node[box=green, right=of user] (proxy) {nginx-proxy +\\acme-companion\\(HTTPS)};
+  \node[box=blue, right=of proxy] (fe) {frontend\\(Nginx)};
+  \node[box=blue, right=of fe] (gw) {api-gateway\\routing, JWT,\\Swagger};
+  \node[box=cyan, below=1.1cm of gw] (svc) {12 backend services\\auth, user, product, cart,\\order, inventory, payment,\\notification, review,\\shipping, search, analytics};
+  \node[store, left=of svc, minimum width=3cm] (db) {PostgreSQL 16\\one schema per service};
+  \node[store, left=1.1cm of db, minimum width=2.6cm] (s3) {Amazon S3\\encrypted backups};
+  \draw[arr] (user) -- (proxy);
+  \draw[arr] (proxy) -- (fe);
+  \draw[arr] (fe) -- (gw);
+  \draw[arr] (gw) -- (svc);
+  \draw[arr] (svc) -- (db);
+  \draw[darr] (db) -- node[above=1pt,font=\scriptsize]{pg\_dump} (s3);
+  % pipeline
+  \node[ext, below=1.6cm of s3] (dev) {Developer\\git push};
+  \node[box=orange, right=0.3cm of dev] (jenkins) {Jenkins\\tests, Sonar,\\build, Trivy};
+  \node[box=orange, right=0.3cm of jenkins] (hub) {Docker Hub\\images by\\build no.};
+  \node[box=orange, right=0.3cm of hub] (deploy) {SSH deploy\\Compose up,\\health check};
+  \draw[arr] (dev) -- (jenkins);
+  \draw[arr] (jenkins) -- (hub);
+  \draw[arr] (hub) -- (deploy);
+  \draw[darr] (deploy.north) -- ++(0,0.6) -| (svc.south);
+  % observability
+  \node[box=purple, right=0.4cm of deploy] (obs) {Prometheus,\\Loki, Promtail,\\cAdvisor};
+  \node[box=purple, below=0.7cm of obs] (graf) {Grafana (local PC)\\38-panel dashboard};
+  \draw[arr] (obs) -- node[right,font=\scriptsize]{view} (graf);
+  % zones
+  \begin{scope}[on background layer]
+    \node[zone, fit=(proxy)(fe)(gw)(svc)(db), label={[font=\scriptsize]north west:Deploy server (Docker Compose)}] {};
+    \node[zone, fit=(dev)(jenkins)(hub)(deploy), label={[font=\scriptsize]south west:CI server and registry}] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{High-level block diagram of the proposed system}
+\label{fig:proposed}
+\end{figure}
+
+\textbf{Application.} A browser reaches \texttt{nginx-proxy}, which terminates TLS with a certificate obtained and renewed by \texttt{acme-companion}. The \svc{frontend} container serves the web pages and forwards every \texttt{/api/} request to the \svc{api-gateway}. The gateway checks the user's session where a route requires it and proxies the request to one of the twelve backend services over a private Docker network. The services that hold business data (user, product, order, cart, inventory, payment and auth) store it in PostgreSQL, each in its own schema. The order service coordinates checkout: it asks the cart service for the items, the inventory service to reserve stock and the payment service to charge the card, and it undoes the earlier steps if a later one fails.
+
+\textbf{Delivery.} A push to GitHub starts the Jenkins pipeline. It runs the unit tests, the SonarQube analysis and quality gate, builds the images, scans them with Trivy, pushes them to Docker Hub with the build number as tag, and deploys them to the server over SSH. A health check script then waits until every container is running and healthy. A second job, \texttt{Jenkinsfile.rollback}, redeploys an older tag when a release has to be withdrawn.
+
+\textbf{Operations.} Prometheus scrapes metrics from the services, cAdvisor and node-exporter. Promtail ships container logs to Loki. Grafana runs on a developer's computer, not on the server, to save memory. A daily cron job (set up by Ansible) runs a script that backs up the database and logs to S3.
+
+\textbf{Alternative target.} The \texttt{kubernetes/} folder describes the same application as Kubernetes objects. It is kept next to the production Docker Compose deployment and does not replace it.
+
+The live landing page of the system contains its own architecture diagram, shown in Figure~\ref{fig:landing-arch}. It is part of the running application and was produced from the same deployment.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{landing-architecture-light.png}
+\caption{Architecture diagram on the live landing page of the platform}
+\label{fig:landing-arch}
+\end{figure}
+
+\section{Unique Features of the System}
+The following features distinguish this project from a basic tutorial deployment of microservices.
+\begin{itemize}[itemsep=3pt]
+  \item \textbf{Complete shop, not stubs.} Registration, sign-in, catalogue, cart, checkout, order history and an admin page work end to end on live data.
+  \item \textbf{Saga-based checkout.} A purchase spans the order, cart, inventory and payment services. Stock is reserved first and released again if the payment fails, so there is no distributed transaction and no oversold item.
+  \item \textbf{Schema per service in one PostgreSQL instance.} Each service owns its tables in its own schema, which keeps the data separate without running seven database servers on a small host. All services connect with the same database user, so the separation is by schema and convention, not by separate database roles.
+  \item \textbf{Careful authentication.} Passwords are hashed with bcrypt \cite{provos1999bcrypt}. The session is a signed JWT \cite{rfc7519} in an HttpOnly cookie, so scripts in the page cannot read it. Roles are decided by the \texttt{ADMIN\_USERNAMES} setting, and the admin routes check the role on the server.
+  \item \textbf{Test-mode payment gateway.} The payment service validates the card number and stores only the brand and the last four digits. The full number and the CVC are never written to the database or to the logs, as PCI-DSS requires \cite{pcidss}.
+  \item \textbf{Documentation behind login.} The Swagger UI and the OpenAPI document \cite{openapi} are available only to signed-in users.
+  \item \textbf{Strong automated testing.} 366 Jest tests \cite{jest} reach about 99.75\% line coverage, and they run in the pipeline in a separate container.
+  \item \textbf{Blocking quality and security gates.} The build stops on a failed test, on a SonarQube quality gate that is not passed \cite{sonarqube}, and on a fixable high or critical vulnerability found by Trivy \cite{trivy}. Accepted exceptions are listed with a reason in \texttt{.trivyignore}.
+  \item \textbf{Post-deploy health check and rollback.} After each deployment the script \texttt{wait-healthy.sh} checks every container. A separate Jenkins job redeploys any earlier build number.
+  \item \textbf{Observability per service.} Each service exports request counts and latency histograms, Prometheus alert rules cover service down, error rate above 5\% and high 95th percentile latency \cite{prometheus}, logs go to Loki \cite{loki}, and a 38-panel Grafana dashboard \cite{grafana} shows the system and the business figures.
+  \item \textbf{Backups with restore.} The script \texttt{backup.sh} takes a consistent \texttt{pg\_dump} of the database together with the logs, uploads the archive to S3 with server-side encryption, and \texttt{restore.sh} reverses it.
+  \item \textbf{Two deployment setups from one set of images.} Docker Compose with \texttt{nginx-proxy} is the production deployment. The Kubernetes setup \cite{kubernetes,kustomize} uses a Kustomize base with local and production overlays, HorizontalPodAutoscalers, PodDisruptionBudgets, NetworkPolicies, an Ingress and a StatefulSet for PostgreSQL. Its manifests pass kubeconform validation (114 of 114), and a test on a live kind cluster is still pending.
+  \item \textbf{Built for a small server.} The CI server has 3.7~GB of RAM, so memory limits, swap and a separate container for the SonarQube scanner were added so that one heavy job cannot kill Jenkins.
+  \item \textbf{Infrastructure as code kept ready.} Ansible playbooks configure the servers \cite{ansible}. The Terraform code \cite{terraform} that created a demonstration EC2 instance from the pipeline is kept, but the stage is disabled because the AWS account changed.
+\end{itemize}

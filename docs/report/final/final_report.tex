@@ -1,0 +1,144 @@
+% Final project report (TR-104), GNDEC Major Project Report format.
+% Build:  cd docs/report/final && tectonic final_report.tex
+\documentclass[12pt,a4paper,oneside]{report}
+% GNDEC format: Times 12pt, A4, double spacing; margins left 3.5cm, top 2.5cm, right/bottom 1.25cm
+\usepackage[left=3.5cm,top=2.5cm,right=1.25cm,bottom=1.25cm,includefoot,footskip=0.8cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{setspace}
+\usepackage{etoolbox}
+\usepackage{graphicx}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{titletoc}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{pdfpages}
+\PassOptionsToPackage{hyphens}{url}
+\usepackage{hyperref}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, fit, backgrounds, shapes.geometric, shapes.multipart, calc}
+\usepackage{microtype}
+\usepackage{caption}
+% Figure captions at the bottom, table captions at the top (GNDEC rule 6)
+\captionsetup{labelfont=bf, font=small}
+\captionsetup[table]{position=top, skip=4pt}
+\captionsetup[figure]{position=bottom}
+\renewcommand{\figurename}{Fig.}
+% Float-only pages: stack figures from the top instead of spreading them over the page
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{16pt plus 4pt}
+\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
+\renewcommand{\floatpagefraction}{0.6}
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\textfraction}{0.12}
+\sloppy
+\emergencystretch=2.5em
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue,
+  pdftitle={Cloud-Native Microservices Platform with CI/CD and Observability - Project Report},
+  pdfauthor={Gurpiyar Singh}}
+\graphicspath{{img/}{../img/}{../../synopsis/}}
+
+% "Chapter 1: Introduction" headings, each chapter on a new page (report class does this)
+\titleformat{\chapter}[display]{\bfseries\centering}{\Large CHAPTER \thechapter}{0.4em}{\LARGE\MakeUppercase}
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+\titleformat{\section}{\bfseries\large}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\bfseries\normalsize}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\bfseries\itshape\normalsize}{\thesubsubsection}{0.6em}{}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{1}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small Cloud-Native Microservices Platform}
+\fancyhead[R]{\small Gurpiyar Singh (2302529)}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,frame=single,
+  backgroundcolor=\color{gray!8},columns=fullflexible,keepspaces=true,
+  showstringspaces=false,commentstyle=\color{gray},keywordstyle=\bfseries}
+\newcommand{\svc}[1]{\texttt{#1}}
+% Tables, code and figures are single spaced; body text is double spaced.
+\AtBeginEnvironment{tabular}{\singlespacing}
+\AtBeginEnvironment{tabularx}{\singlespacing}
+\AtBeginEnvironment{longtable}{\singlespacing}
+% Placeholder box for evidence the student still has to capture (screenshots etc.)
+\newcommand{\todobox}[2][0.35\textheight]{%
+  \fbox{\parbox[c][#1][c]{0.95\linewidth}{\centering\small\itshape [Screenshot to add: #2]}}}
+
+% ---- TikZ styles (shared by all chapters) ----
+\tikzset{
+  box/.style={draw,rounded corners=2pt,fill=#1!15,minimum height=0.8cm,
+    align=center,font=\footnotesize,inner sep=3pt},
+  box/.default=blue,
+  arr/.style={-{Stealth[length=2.5mm]},thick},
+  darr/.style={-{Stealth[length=2.5mm]},thick,dashed},
+  store/.style={draw,fill=yellow!20,minimum height=0.7cm,align=center,font=\footnotesize,inner sep=3pt},
+  proc/.style={draw,circle,fill=green!12,align=center,font=\scriptsize,inner sep=1pt,minimum size=1.7cm},
+  ext/.style={draw,fill=orange!15,minimum height=0.8cm,align=center,font=\footnotesize,inner sep=3pt},
+  actor/.style={draw,ellipse,fill=blue!8,align=center,font=\scriptsize,inner sep=2pt},
+  st/.style={draw,rounded corners=8pt,fill=blue!10,minimum height=0.8cm,align=center,font=\footnotesize,inner sep=4pt},
+  zone/.style={draw,dashed,rounded corners=6pt,inner sep=8pt},
+}
+
+\begin{document}
+\pagenumbering{roman}
+% ======================================================================
+% Title page (GNDEC sample: title 24pt, sub-headings 14pt, body 12pt)
+\begin{titlepage}
+\centering
+\vspace*{-0.5cm}
+{\fontsize{24}{30}\selectfont\bfseries CLOUD-NATIVE MICROSERVICES\\[2pt]PLATFORM WITH CI/CD AND\\[2pt]OBSERVABILITY\par}
+\vspace{0.6cm}
+{\fontsize{14}{18}\selectfont\bfseries PROJECT REPORT TR-104\par}
+\vspace{0.6cm}
+{\fontsize{12}{16}\selectfont\bfseries SUBMITTED IN PARTIAL FULFILMENT OF THE REQUIREMENTS FOR\\SIX MONTH INDUSTRIAL TRAINING\par}
+\vspace{0.6cm}
+{\fontsize{14}{18}\selectfont\bfseries BACHELOR OF TECHNOLOGY\par}
+{\fontsize{14}{18}\selectfont Computer Science and Engineering\par}
+\vspace{0.8cm}
+\includegraphics[height=3.6cm]{gne_logo.png}\par
+\vspace{0.9cm}
+{\fontsize{14}{18}\selectfont
+\begin{tabular}{@{}p{0.47\linewidth}p{0.47\linewidth}@{}}
+\textbf{Submitted By:} & \hfill\textbf{Submitted To:}\\[2pt]
+Gurpiyar Singh (2302529) & \hfill T \& P Coordinator\\
+ & \hfill \fontsize{12}{14}\selectfont Training and Placement Cell\\
+\end{tabular}\par}
+\vspace{0.5cm}
+{\fontsize{12}{16}\selectfont Industrial Training at AppSmartz, Mohali (DevOps Intern)\\
+Mentor: Mr.\ Harshdeep Singla (Tech Lead) \quad College Guide: Prof.\ Shailja\par}
+\vfill
+{\fontsize{14}{18}\selectfont\bfseries DEPARTMENT OF COMPUTER SCIENCE AND ENGINEERING\\
+GURU NANAK DEV ENGINEERING COLLEGE\\ LUDHIANA, 141006\par}
+\vspace{0.4cm}
+{\fontsize{12}{16}\selectfont\bfseries DECEMBER, 2026\par}
+\end{titlepage}
+
+% ======================================================================
+\doublespacing
+\input{chapters/00_frontmatter}
+
+\cleardoublepage
+\pagenumbering{arabic}
+\input{chapters/01_introduction}
+\input{chapters/02_requirements}
+\input{chapters/03_design}
+\input{chapters/04_implementation}
+\input{chapters/05_results}
+\input{chapters/06_conclusion}
+\input{chapters/07_references}
+\input{chapters/08_appendix}
+\end{document}

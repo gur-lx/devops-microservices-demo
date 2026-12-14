@@ -1,0 +1,130 @@
+% ---------------------------------------------------------------- Certificate
+\chapter*{Certificate}
+\addcontentsline{toc}{chapter}{Certificate}
+{\centering\small\itshape To be printed on AppSmartz letterhead and signed.\par}
+\vspace{0.6cm}
+{\centering\bfseries\large Letter Head of the Company / Organization\par}
+\vspace{0.3cm}
+{\centering\bfseries TO WHOM IT MAY CONCERN\par}
+\vspace{0.5cm}
+\begin{onehalfspacing}
+I hereby certify that \textbf{Gurpiyar Singh}, Roll No.\ \textbf{2302529}, of Guru Nanak Dev Engineering College, Ludhiana, has undergone six month industrial training from \textbf{29-06-2026} to \textbf{31-12-2026} at our organization, AppSmartz, Mohali, to fulfil the requirements for the award of the degree of B.Tech.\ (Computer Science and Engineering). He worked on the project \textbf{``Cloud-Native Microservices Platform with CI/CD and Observability''} during the training under the supervision of \textbf{Mr.\ Harshdeep Singla (Tech Lead)}. During his tenure with us we found him sincere and hard working. Wishing him a great success in the future.
+\end{onehalfspacing}
+\vspace{2cm}
+\noindent
+\begin{tabularx}{\linewidth}{@{}XX@{}}
+\rule{6cm}{0.4pt} & \rule{6cm}{0.4pt}\\
+Signature of the Student & Signature of the Supervisor\\
+Gurpiyar Singh & Mr.\ Harshdeep Singla, Tech Lead\\
+\end{tabularx}
+\vspace{1.5cm}
+
+\noindent(Seal of Organization)
+\clearpage
+
+% ---------------------------------------------------------------- Declaration
+\chapter*{Candidate's Declaration}
+\addcontentsline{toc}{chapter}{Candidate's Declaration}
+I hereby declare that the work presented in this project report, entitled \textbf{``Cloud-Native Microservices Platform with CI/CD and Observability''}, submitted in partial fulfilment of the requirements for the six month industrial training of the degree of Bachelor of Technology in Computer Science and Engineering at Guru Nanak Dev Engineering College, Ludhiana, is an authentic record of my own work carried out at AppSmartz, Mohali, from 29-06-2026 to 31-12-2026 under the supervision of Mr.\ Harshdeep Singla (Tech Lead) and the guidance of Prof.\ Shailja.
+
+The matter embodied in this report is original. Where the ideas, text or data of others have been used, they are acknowledged and listed in the References. The work has not been submitted to any other institution or university for the award of any degree or diploma.
+
+\vspace{1.5cm}
+\noindent
+\begin{tabularx}{\linewidth}{@{}XX@{}}
+Date: \rule{3cm}{0.4pt} & \hfill\rule{5.5cm}{0.4pt}\\
+Place: Ludhiana & \hfill Gurpiyar Singh (Roll No.\ 2302529)\\
+\end{tabularx}
+
+\vspace{1.5cm}
+This is to certify that the above statement made by the candidate is correct to the best of my knowledge.
+
+\vspace{1.5cm}
+\noindent
+\begin{tabularx}{\linewidth}{@{}XX@{}}
+\rule{5.5cm}{0.4pt} & \hfill\rule{5.5cm}{0.4pt}\\
+Prof.\ Shailja (College Guide) & \hfill Mr.\ Harshdeep Singla (Tech Lead, AppSmartz)\\
+\end{tabularx}
+\clearpage
+
+% ---------------------------------------------------------------- Abstract
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+\begingroup\onehalfspacing
+Small teams that run several cooperating services often deploy them by hand, test them unevenly and learn about failures from users. This project addresses that problem by building a complete, working delivery pipeline and runtime for a microservices e-commerce platform, and by documenting how each part was designed, tested and measured.
+
+The platform consists of twelve Node.js (Express) backend services (user, product, order, cart, inventory, payment, notification, review, authentication, shipping, search and analytics), an API gateway and a frontend served by nginx. Seven of the services store data in a shared PostgreSQL database. The gateway verifies a signed JSON Web Token held in an HttpOnly cookie once and forwards the caller's identity to the services in headers that clients cannot forge. In production this makes 15 application containers, run with Docker Compose behind an nginx reverse proxy that obtains TLS certificates from Let's Encrypt.
+
+Delivery is automated by a Jenkins pipeline. Every build runs 366 Jest and supertest tests with about 99.75\% line coverage, performs a SonarQube analysis whose quality gate blocks the build, builds one image per service, scans every image with Trivy for fixable high and critical vulnerabilities, pushes the images to Docker Hub, deploys over SSH with secrets taken from Jenkins credentials, and checks that every container is healthy within 180 seconds. A separate rollback job redeploys an earlier image tag. Pipeline outcomes are reported to a chat channel.
+
+Observability uses Prometheus, node-exporter and cAdvisor for metrics, Loki and Promtail for logs, and Grafana dashboards and alert rules that show both technical and business indicators. Daily backups of the database and logs go to object storage and can be restored with a script. As an alternative to Compose, the repository contains a Kubernetes setup written with Kustomize: Deployments with rolling updates and probes, a StatefulSet for PostgreSQL, horizontal pod autoscalers, pod disruption budgets, network policies and an ingress. All 114 generated objects pass schema validation with kubeconform. The test on a live kind cluster is still pending.
+
+Load tests with Apache Bench were run through the frontend and gateway of a local copy of the stack at 10, 25, 50 and 100 concurrent clients, 3,000 requests per run. The product catalogue endpoint served 784 requests per second at 100 concurrent clients with a 95th percentile latency of 169 ms, and none of the 48,000 requests failed. Under load the fifteen containers used about 596 MiB of memory in total. The report also records the bugs found during the work, the limits of the single deployment server and the small CI machine, and a list of future improvements, such as managed Kubernetes with GitOps, distributed tracing and a real payment provider.
+
+\vspace{0.3cm}
+\noindent\textbf{Keywords:} microservices, DevOps, CI/CD, Jenkins, Docker, Kubernetes, SonarQube, Trivy, Prometheus, observability.
+\clearpage
+
+% ---------------------------------------------------------------- Acknowledgement
+\endgroup
+\chapter*{Acknowledgement}
+\addcontentsline{toc}{chapter}{Acknowledgement}
+I am highly grateful to Dr.\ Sehijpal Singh, Principal, Guru Nanak Dev Engineering College (GNDEC), Ludhiana, for providing this opportunity to carry out the major project work. The constant guidance and encouragement received from Dr.\ Kiran Jyoti, H.O.D.\ CSE Department, GNDEC Ludhiana, has been of great help in carrying out the project work and is acknowledged with reverential thanks. I would like to express a deep sense of gratitude and thanks profusely to my college guide, Prof.\ Shailja; without her wise counsel and able guidance, it would have been impossible to complete the project in this manner.
+
+I am equally thankful to my industry mentor, Mr.\ Harshdeep Singla (Tech Lead), and to AppSmartz, Mohali, for the training, the access to real tooling and the regular reviews of my work. I express gratitude to the other faculty members of the Computer Science and Engineering Department of GNDEC for their intellectual support throughout the course of this work. Finally, I am indebted to all who have contributed to this report work.
+
+\vspace{1.5cm}
+\hfill\begin{tabular}{@{}l@{}}Gurpiyar Singh\\Roll No.\ 2302529\end{tabular}
+\clearpage
+
+% ---------------------------------------------------------------- Lists
+\addcontentsline{toc}{chapter}{List of Figures}
+\listoffigures
+\clearpage
+\addcontentsline{toc}{chapter}{List of Tables}
+\listoftables
+\clearpage
+
+% ---------------------------------------------------------------- Abbreviations
+\chapter*{List of Abbreviations}
+\addcontentsline{toc}{chapter}{List of Abbreviations}
+\begingroup\singlespacing
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+\textbf{Abbreviation} & \textbf{Meaning}\\
+\midrule
+ACME & Automatic Certificate Management Environment\\
+API & Application Programming Interface\\
+CI/CD & Continuous Integration / Continuous Delivery\\
+CNI & Container Network Interface\\
+CPU & Central Processing Unit\\
+CVE & Common Vulnerabilities and Exposures\\
+DFD & Data Flow Diagram\\
+DSR & Daily Status Report\\
+ER & Entity Relationship\\
+HPA & Horizontal Pod Autoscaler\\
+HTTP(S) & Hypertext Transfer Protocol (Secure)\\
+JSON & JavaScript Object Notation\\
+JWT & JSON Web Token\\
+K8s & Kubernetes\\
+PCI-DSS & Payment Card Industry Data Security Standard\\
+PDB & Pod Disruption Budget\\
+PVC & Persistent Volume Claim\\
+REST & Representational State Transfer\\
+SAST & Static Application Security Testing\\
+SDLC & Software Development Life Cycle\\
+SLO & Service Level Objective\\
+SRS & Software Requirements Specification\\
+SSH & Secure Shell\\
+TLS & Transport Layer Security\\
+UI & User Interface\\
+XSS & Cross-Site Scripting\\
+\bottomrule
+\end{tabularx}
+\endgroup
+\clearpage
+
+% ---------------------------------------------------------------- Contents
+\renewcommand{\contentsname}{Table of Contents}
+\tableofcontents
+\clearpage

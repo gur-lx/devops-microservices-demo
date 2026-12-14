@@ -1,0 +1,390 @@
+\chapter{Results and Discussions}
+This chapter shows what the finished platform looks like and how it behaves. Section~\ref{sec:res-ui} gives an overview of the user interface. Section~\ref{sec:res-snap} presents screenshots with an explanation of what each one proves. Section~\ref{sec:res-db} shows the data stored in PostgreSQL. Section~\ref{sec:res-perf} reports the load test and the resource use. Sections~\ref{sec:res-cicd} and~\ref{sec:res-k8s} cover the delivery pipeline and the two deployment options. Sections~\ref{sec:res-bugs} and~\ref{sec:res-feedback} list the bugs that were found and the plan for user feedback.
+
+Three kinds of evidence are used. Screenshots of the new pages and the database listings were produced on 14 December 2026 from the local development stack (\texttt{docker compose -p reportui up -d --build}), which was torn down afterwards. The performance figures come from the measurements recorded on the same date. Screenshots marked as \emph{midterm} were captured in mid-November 2026, before authentication, the database and the shop existed, and they are used only where the content is still valid. Where evidence has not been captured yet, a grey placeholder box states exactly what to add.
+
+%======================================================================
+\section{User Interface Representation}
+\label{sec:res-ui}
+The interface is a set of static pages served by the frontend nginx container (Section~3.4). Table~\ref{tab:ui-pages} lists the pages and Figure~\ref{fig:ui-nav} shows how a visitor moves between them. In practice a visit follows three paths.
+
+\begin{itemize}[itemsep=2pt]
+\item \textbf{Operator path.} The landing dashboard shows the architecture, the health of the frontend, the gateway, the twelve services and PostgreSQL, the API console and live record counts. From there the visitor opens \texttt{/docs} or the Swagger UI.
+\item \textbf{Customer path.} A visitor registers, signs in, browses the shop, fills the cart, pays with a test card and reads the receipt. The account page then lists the orders and payments of that user.
+\item \textbf{Administrator path.} A user with the \texttt{admin} role opens \texttt{/admin} to search accounts, change a role or delete an account.
+\end{itemize}
+
+Every page has the same header with the brand, the navigation pill and, when a session exists, the user's name and a sign-out button. The dark theme is the default, and a toggle on the landing page switches to the light theme and remembers the choice in the browser. The new screenshots in this chapter use the light theme, because the college format asks for light backgrounds. Pages that need a session send the visitor to \texttt{/login?next=\ldots} first, so a bookmarked link works after signing in.
+
+The pages use no framework, so each page loads one shared stylesheet and one or two scripts. Text fields have visible labels, and errors from the API are shown in plain words (for example ``card declined'').
+
+%======================================================================
+\section{Snapshots with Details}
+\label{sec:res-snap}
+\subsection{Public and Account Pages}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\linewidth]{ui_login.png}
+\caption{Login page (light theme). Visitors sign in with a username or an e-mail address.}
+\label{fig:ui-login}
+\end{figure}
+Figure~\ref{fig:ui-login} shows the sign-in page. The left panel explains what the account gives access to, and the right panel holds the form with a ``show'' toggle for the password and a link to registration. The panel states that passwords are kept only as bcrypt hashes and that the session is an HttpOnly cookie. The page proves that the public entry point works without a session and that the form is usable without any client-side framework. The server side of this form is auth-service (Section~3.2).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\linewidth]{ui_register.png}
+\caption{Registration page. The form checks the rules for username, e-mail and password before sending.}
+\label{fig:ui-register}
+\end{figure}
+Figure~\ref{fig:ui-register} shows registration. The hints under the fields repeat the server rules: three to thirty characters for the username, and at least eight characters with a letter and a digit for the password. A bar under the password field and a second field to confirm the password help to avoid typing mistakes. The same rules are enforced again in auth-service, so the page is a convenience and not a security control. A successful registration signs the user in at once and returns to the page that was requested.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.78\linewidth]{ui_shop.png}
+\caption{Shop page with two items in the cart. Stock levels come from inventory-service and prices from product-service.}
+\label{fig:ui-shop}
+\end{figure}
+Figure~\ref{fig:ui-shop} shows the shop for the signed-in user Asha Sharma. The grid lists twelve products in five categories, each with its price and the number in stock. The cart panel on the right holds a keyboard and a mouse, and the badge in the header shows the same count of two. The green toasts at the bottom confirm each ``Add to cart'' action. The page proves that one screen is backed by four services: the catalogue (product-service), the stock (inventory-service), the cart (cart-service) and, on checkout, order-service. The banner on the page says this too, so a reader of the live site can see the architecture at work.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\linewidth]{ui_pay.png}
+\caption{Card payment dialog marked \emph{TEST MODE}, filled with the test card 4242\,4242\,4242\,4242.}
+\label{fig:ui-pay}
+\end{figure}
+Figure~\ref{fig:ui-pay} shows the payment dialog opened by the checkout button. A badge marks the dialog as test mode, and the three test cards (success, declined, insufficient funds) are listed so that a tester need not look them up. The brand ``Visa'' is detected as the number is typed. Payments are made to a simulated gateway inside payment-service, and no real card number should ever be entered. The dialog proves that card input is validated in the browser (number check, expiry, CVC) before a request is made. The server validates again and stores only the brand and the last four digits (Section~\ref{sec:res-db}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\linewidth]{ui_receipt.png}
+\caption{Order confirmation after a successful test payment.}
+\label{fig:ui-receipt}
+\end{figure}
+Figure~\ref{fig:ui-receipt} shows the receipt that follows a successful payment. It gives the order reference (the first eight characters of the checkout reference), the two item lines with the total of \$44.98, and the payment line ``Paid with Visa \textbullet\textbullet\textbullet\textbullet~4242'' with a green ``Succeeded'' pill. The cart behind the dialog is already empty. This proves that the checkout saga of Section~3.2 completed: stock was reserved, the card was charged, the orders were marked paid and the cart was cleared.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.55\linewidth]{ui_account.png}
+\caption{Account page: profile, summary counters, order history and payments.}
+\label{fig:ui-account}
+\end{figure}
+Figure~\ref{fig:ui-account} shows the account page of the same user after three checkouts. The summary tiles show three orders, six items, \$174.94 spent, three payments and an empty cart. Each order card lists its lines, its total and the payment used. The payments table at the bottom has the \emph{TEST MODE} badge and shows only the card brand and last four digits. The page proves that order-service and payment-service return only the rows of the signed-in user, because the request carries no user identifier: the gateway reads it from the verified session token.
+
+\subsection{Administration and Dashboard}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\linewidth]{ui_admin.png}
+\caption{Admin page listing the registered accounts, with role selector and delete button.}
+\label{fig:ui-admin}
+\end{figure}
+Figure~\ref{fig:ui-admin} shows the administrator view. The tiles count the accounts (three), the admins (one), the customers (two) and recent registrations and sign-ins. The table has a role selector and a delete button for each account. For the signed-in administrator (marked ``you'') both controls are greyed out, so an admin cannot demote or delete their own account by mistake. A customer who opens this page sees an ``Admins only'' message, and the API refuses the same calls with 403, so the page is not the only protection.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.62\linewidth]{ui_landing_live.png}
+\caption{Landing dashboard on the local stack with live data (upper part of the page): architecture, service health and navigation for a signed-in user.}
+\label{fig:ui-landing}
+\end{figure}
+Figure~\ref{fig:ui-landing} shows the upper part of the landing dashboard on the local stack. The architecture diagram shows the CI/CD zone, the deploy server and the observability tools, and it names the build and the domain (here \texttt{\#local-dev} and \texttt{localhost}). Below it, 15 tiles show the response time and state of the frontend, the gateway, the twelve services and PostgreSQL, each marked healthy. The tiles are filled by calls to the health endpoints of the gateway, so a stopped service turns its tile red within one refresh. The counters further down the page (not shown) read users, products and orders from the live services. The page proves that the whole chain from the browser to the database is running.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.72\linewidth]{landing-architecture-dark.png}
+\caption{Detailed architecture graphic on the landing page, dark theme (default theme of the site).}
+\label{fig:ui-arch-dark}
+\end{figure}
+Figure~\ref{fig:ui-arch-dark} shows the same architecture graphic in the default dark theme, as visitors see it on the live site. Pipeline stages, the three service groups (identity, commerce, support) and the monitoring stack are drawn in one picture. It is the user-facing form of the design in Figure~\ref{fig:architecture}, and the dark colours show that both themes are complete. The light version is used in Chapter~1.
+
+\subsection{Documentation and Swagger (midterm)}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.72\linewidth]{live_swagger.png}
+\caption{Swagger UI served at \texttt{/api-docs} on the live domain (captured during the midterm phase).}
+\label{fig:ui-swagger}
+\end{figure}
+Figure~\ref{fig:ui-swagger} was captured during the midterm phase and shows the OpenAPI 3.0 description rendered by Swagger UI~\cite{openapi}. The server entry reads ``Via the API Gateway'', and every route is listed under a tag, starting with the health checks of each service. A reader can open any route and press ``Try it out'' to send a real request. The page proves that the interface is documented from a machine-readable description, so it cannot drift far from the code. Since the midterm the page has been placed behind the login, and the routes for authentication, cart, checkout and payments have been added to the description.
+
+\subsection{Pages Still to Capture}
+The Jenkins, SonarQube and Trivy screens depend on the CI server and cannot be produced from the local stack. They are placed in Section~\ref{sec:res-cicd}. The new Grafana dashboard needs the monitoring stack and is shown below, after the midterm version for comparison.
+\begin{figure}[htbp]
+\centering
+\todobox[0.3\textheight]{Local Grafana, dashboard ``Microservices Demo'' (38 panels) in the light theme, time range ``Last 1 hour'' while a load test is running. Open the Grafana URL of the developer PC, folder ``DevOps'', dashboard ``Microservices Demo''. The whole page, from the stat row to the Loki log panel, must be visible. Source file: monitoring/grafana-local/provisioning/dashboards/microservices-demo.json}
+\caption{New Grafana dashboard with 38 panels (placeholder). It extends the midterm dashboard of Figure~\ref{fig:res-grafana-mid}.}
+\label{fig:res-grafana}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.6\linewidth]{grafana.png}
+\caption{Grafana dashboard from the midterm phase (captured in November 2026): 15 containers, 4 Prometheus targets, host CPU 7.58\%, host memory 37.1\% and 308 MiB of application memory.}
+\label{fig:res-grafana-mid}
+\end{figure}
+Figure~\ref{fig:res-grafana-mid} shows the first monitoring dashboard. The top row has six single-value panels. The graphs show memory, CPU and network traffic per container and the CPU of the host by mode. The bottom panel streams container logs from Loki. The figure proves that Prometheus, cAdvisor, node-exporter, Promtail and Loki were collecting data from the deploy server and that Grafana, running on a separate machine, could read them. Application memory was 308 MiB at that time, with the authentication database already running.
+
+%======================================================================
+\section{Backend Database Representation}
+\label{sec:res-db}
+All services share one PostgreSQL 16 server~\cite{postgres}, and each service owns one schema and one database role (Section~3.5, Table~\ref{tab:db-tables}). The listings below come from \texttt{psql} on the local stack after the sequence shown in Section~\ref{sec:res-snap}: three users registered, three successful checkouts and one declined card. They show that the logical model of Figure~\ref{fig:er} exists in the running database.
+
+\begin{lstlisting}[caption={Schemas and tables in the database \texttt{appdb}}, label={lst:schemas}]
+appdb=> \dn
+          List of schemas
+     Name      |       Owner
+---------------+-------------------
+ auth_svc      | app
+ cart_svc      | app
+ inventory_svc | app
+ order_svc     | app
+ payment_svc   | app
+ product_svc   | app
+ public        | pg_database_owner
+ user_svc      | app
+
+appdb=> \dt *_svc.*
+             List of relations
+    Schema     |    Name    | Type  | Owner
+---------------+------------+-------+-------
+ auth_svc      | accounts   | table | app
+ cart_svc      | cart_items | table | app
+ inventory_svc | inventory  | table | app
+ order_svc     | orders     | table | app
+ payment_svc   | payments   | table | app
+ product_svc   | products   | table | app
+ user_svc      | users      | table | app
+\end{lstlisting}
+Listing~\ref{lst:schemas} shows seven schemas with one table each. There is no table that two services write to, which is the rule that keeps the services independent. In this development stack all schemas belong to one role named \texttt{app}.
+
+\begin{lstlisting}[caption={Accounts: only a bcrypt hash prefix is shown}, label={lst:accounts}]
+appdb=> SELECT id, username, role, left(password_hash,7)||'...' AS hash_prefix,
+        length(password_hash) AS hash_len FROM auth_svc.accounts ORDER BY id;
+ id | username |   role   | hash_prefix | hash_len
+----+----------+----------+-------------+----------
+  1 | gurpiyar | admin    | $2b$10$...  |       60
+  2 | asha     | customer | $2b$10$...  |       60
+  3 | ravi     | customer | $2b$10$...  |       60
+\end{lstlisting}
+In Listing~\ref{lst:accounts} the prefix \texttt{\$2b\$10\$} names the bcrypt version and the cost factor of 10 rounds~\cite{provos1999bcrypt}. Every hash is 60 characters long, so no plain password is stored and the full hash is cut off here on purpose. The first account has the role \texttt{admin}. It was promoted with one SQL statement, which is the documented way to create the first administrator.
+
+\begin{lstlisting}[caption={Orders: rows 1 and 2 are seed data, the others come from checkouts}, label={lst:orders}]
+appdb=> SELECT id, user_id, product, quantity, unit_price, status, payment_id
+        FROM order_svc.orders ORDER BY id;
+ id | user_id |       product       | quantity | unit_price |   status   | payment_id
+----+---------+---------------------+----------+------------+------------+-----------
+  1 |       1 | Keyboard            |        1 |            | shipped    |
+  2 |       2 | Mouse               |        2 |            | processing |
+  3 |       4 | Keyboard            |        1 |      29.99 | paid       |          1
+  4 |       4 | Mouse               |        2 |      14.99 | paid       |          1
+  5 |       4 | Mechanical Keyboard |        1 |      69.99 | paid       |          2
+  6 |       5 | Mouse               |        1 |      14.99 | paid       |          3
+  7 |       4 | Keyboard            |        1 |      29.99 | paid       |          5
+  8 |       4 | Mouse               |        1 |      14.99 | paid       |          5
+\end{lstlisting}
+Listing~\ref{lst:orders} shows that a checkout creates one order row per cart line, and that all lines of one checkout share a \texttt{payment\_id} (rows 3 and 4 share payment 1, rows 7 and 8 share payment 5). The unit price is copied into the order at the time of purchase, so a later price change does not alter history. The \texttt{payment\_id} is a logical reference to another schema, drawn as a dashed line in Figure~\ref{fig:er}. The user identifiers 4 and 5 belong to the users in \texttt{user\_svc}, and the seed rows with identifiers 1 and 2 have no payment.
+
+\begin{lstlisting}[caption={Payments: only the card brand and last four digits are stored}, label={lst:payments}]
+appdb=> SELECT id, user_id, amount, currency, status, card_brand, card_last4,
+        failure_code FROM payment_svc.payments ORDER BY id;
+ id | user_id | amount | currency |  status   | card_brand | card_last4 | failure_code
+----+---------+--------+----------+-----------+------------+------------+--------------
+  1 |       4 |  59.97 | USD      | succeeded | visa       | 4242       |
+  2 |       4 |  69.99 | USD      | succeeded | visa       | 4242       |
+  3 |       5 |  14.99 | USD      | succeeded | visa       | 4242       |
+  4 |       5 |  29.99 | USD      | declined  | visa       | 0002       | card_declined
+  5 |       4 |  44.98 | USD      | succeeded | visa       | 4242       |
+\end{lstlisting}
+Listing~\ref{lst:payments} is the evidence for the payment rules of Section~3.2. The table has no column for the full card number or the CVC, so neither can be stored or leaked. Payment 4 is the declined test card ending in 0002. It is recorded with a failure code, and no order row refers to it, so no stock was sold. The amounts of payments 1, 2 and 5 equal the order totals shown in Figure~\ref{fig:ui-account} and Figure~\ref{fig:ui-receipt} (\$59.97, \$69.99 and \$44.98), which shows that the interface and the database agree.
+
+%======================================================================
+\section{Performance Results}
+\label{sec:res-perf}
+\subsection{Method}
+The load test used Apache Bench~\cite{ab} 2.3 against the local development stack: 15 containers, one replica each, all healthy, behind the frontend nginx on port 8090. For each of four endpoints it sent 3\,000 requests at a concurrency of 10, 25, 50 and 100, without keep-alive, with a pause of 3 s between runs. This gives 16 runs. The command was
+\begin{lstlisting}
+ab -n 3000 -c C -e ab_<endpoint>_<C>.csv URL
+\end{lstlisting}
+Percentiles were taken from the \texttt{-e} output. The endpoints need no sign-in: \texttt{/api/products} and \texttt{/api/search?q=mouse} read from PostgreSQL through one service, \texttt{/api/stats} makes analytics-service call four other services, and \texttt{/gateway-health} is answered by the gateway itself and so measures the nginx and gateway path alone. The host was an Intel Core i5-11400H with 12 logical CPUs and 15 GiB of RAM, docker 29.1.3 and Compose 2.40.3, shared with other containers that were running.
+
+\input{data/load_table}
+
+\subsection{Latency and Throughput}
+Table~\ref{tab:load} lists the results. No run had a failed request or a non-2xx response: 48\,000 requests in all were answered successfully. Figure~\ref{fig:load-latency} plots the latency percentiles against concurrency and Figure~\ref{fig:load-throughput} plots the throughput.
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.98\linewidth]{load_latency.png}
+\caption{Latency percentiles (p50, p95, p99) against concurrency for the four endpoints.}
+\label{fig:load-latency}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.98\linewidth]{load_throughput.png}
+\caption{Requests per second and error rate against concurrency for the four endpoints.}
+\label{fig:load-throughput}
+\end{figure}
+
+At a concurrency of 10 the catalogue and search endpoints answer in about 11 to 12 ms on average (p95 14 to 15 ms) at about 840 to 880 requests per second. The gateway-only endpoint is faster, with 6.3 ms mean and 1\,575 requests per second, so about half of the catalogue latency is spent in the gateway and nginx, and the rest in the service and the database query. The \texttt{/api/stats} endpoint is the slowest, with a mean of 33.8 ms and 296 requests per second at the same concurrency, because every request fans out to four services.
+
+When the concurrency rises to 100, latency grows roughly in proportion: the catalogue mean goes to 127.6 ms (p95 169 ms, p99 194 ms) and the stats mean to 299.8 ms (p95 366 ms). This is the normal queueing effect on a machine with a fixed number of CPUs. The throughput does not fall to zero and no request is rejected, so the system degrades smoothly instead of failing. The tail is also narrow: the p99 value is within 25 ms of the p95 value for the catalogue at every level, and the largest single response was 443 ms (stats, concurrency 100).
+
+The curves are not monotonic. Throughput at a concurrency of 25 is lower than at 10 and at 50 for all four endpoints (for example 676.5, 839.1 and 1\,051.9 requests per second for \texttt{/api/products}). A real system would not do worse at 25 than at 10 and then better at 50. The cause is most likely noise on the shared machine, because the runs were made one after another while other containers were active, and each point is a single run. The test was not repeated, so the dip is reported as measured and no firm conclusion should be drawn from the order of the points. The best figure of 2\,746.7 requests per second (gateway health at 50) and the worst (259.0 for stats at 25) should be read in the same way.
+
+\subsection{Resource Use}
+Container memory and CPU were read with \texttt{docker stats --no-stream} once before the test, after four warm-up requests, and as the peak of 12 samples taken 1.5 s into each run at a concurrency of 100. Figure~\ref{fig:resources} plots the result for the 15 containers.
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.98\linewidth]{resource_usage.png}
+\caption{Memory and CPU of each container, idle and at peak under load (concurrency 100).}
+\label{fig:resources}
+\end{figure}
+
+The 15 containers used 253.1 MiB in total at idle, and the sum of their peaks under load was 595.5 MiB. Most services idle at 12 to 18 MiB, PostgreSQL uses 35.8 MiB and analytics-service 21.3 MiB. Under load the largest peak was analytics-service (120.2 MiB, 133\% of one CPU), followed by the gateway (63.0 MiB, 119.6\%) and product-service (53.5 MiB). The frontend had the highest CPU peak, 278\% of one CPU, with only 21.9 MiB of memory. Six services (inventory, cart, payment, shipping, review and notification) show almost no change, because the tested endpoints do not reach them. A sum of per-container peaks is an upper bound, since the peaks did not occur at the same moment.
+
+\subsection{Comparison with the Midterm}
+The midterm report measured \texttt{GET /api/products} with 5\,000 requests at a concurrency of 25 and found 1\,777 requests per second, a mean of 14.1 ms, a p95 of 20 ms and about 220 MiB for 14 containers. The same endpoint and concurrency now give 676.5 requests per second, a mean of 37.0 ms and a p95 of 46 ms, and the 15 containers use 253.1 MiB at idle. The platform is therefore slower for this request than at the midterm, and it was important to say so.
+
+The following differences explain the direction, but the size of each effect was not measured separately.
+\begin{itemize}[itemsep=2pt]
+\item At the midterm, product-service answered from an array in memory. It now runs a SQL query against PostgreSQL on each request, which adds a network hop and a query.
+\item The gateway now verifies a session token and applies its routing rules to each call, and the services were extended with validation and logging.
+\item The memory increase of about 33 MiB comes mainly from PostgreSQL (35.8 MiB idle) and the extra work of the Node processes that now talk to the database.
+\item The load generator and the stack share one host, and other containers were running in the second test. The two tests are not strictly comparable (5\,000 against 3\,000 requests, different background load).
+\end{itemize}
+The newer figures are the more relevant ones for the final product, because the services now do real work. Even so, a mean of 37 ms and no failed request at a concurrency of 25 are well within the target of the SRS (a gateway request in well under 100 ms), but the target was only checked on an idle host at the midterm.
+
+\subsection{Limitations}
+\begin{itemize}[itemsep=2pt]
+\item Apache Bench ran on the same host as the stack, so it competed for the same CPUs. The figures are indicative, and absolute values on separate hardware would differ.
+\item Each point is one run. The dip at a concurrency of 25 shows the size of the run-to-run noise, and no confidence interval was calculated.
+\item The tests used plain HTTP on the development stack with one replica each, not the production server with TLS. The Kubernetes setup and its autoscaler were not load tested.
+\item Only endpoints without authentication were tested. Checkout and sign-in (bcrypt is deliberately slow) were not measured.
+\item The \texttt{/api/stats} endpoint is the most expensive by design. A cache in analytics-service would reduce its cost, and it is listed as future work.
+\end{itemize}
+
+%======================================================================
+\section{CI/CD Pipeline Results}
+\label{sec:res-cicd}
+The pipeline of Figure~\ref{fig:pipeline} runs on Jenkins~\cite{jenkins} after every push to the main branch. Its stages are: checkout, unit tests (Jest~\cite{jest}), SonarQube analysis and quality gate~\cite{sonarqube}, build of 14 images, Trivy scan~\cite{trivy}, push to Docker Hub and deployment to the server over SSH. At the midterm a commit reached the public site in about two and a half minutes without manual steps.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{jenkins.png}
+\caption{Jenkins stage view from the midterm phase. Build \#63 is green, and the average run time shown is about 2 min 36 s.}
+\label{fig:res-jenkins-mid}
+\end{figure}
+Figure~\ref{fig:res-jenkins-mid} was captured during the midterm phase. The stage view shows each stage as a column and each build as a row. Build \#63 passed all stages, in about 22 s for SonarQube analysis, 15 s for the image build, 27 s for the push and 29 s for the deployment. The red rows below it (\#59 to \#62) are failed builds that stopped at the deployment and Terraform stages while those stages were being fixed (compare bugs B01 to B06 in Table~\ref{tab:bugs}). The picture shows that failed builds stop before the later stages and that the average full run was about 2 min 36 s, which matches the figure in the midterm report. The pipeline has since gained the unit test stage, the blocking quality gate and the Trivy scan.
+
+\begin{figure}[htbp]
+\centering
+\todobox[0.32\textheight]{Jenkins stage view of a green build on the final pipeline, showing the stages Unit tests, SonarQube Analysis, Quality Gate, Build images, Trivy scan, Push images and Deploy with their timings. Open https://jenkins.run.place/job/devops-microservices-demo/ and take the Stage View of the latest green build (for example \#91 or later); include the ``Average stage times'' line.}
+\caption{Jenkins stage view of a green build with the final stages (placeholder).}
+\label{fig:res-jenkins-final}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{sonar.png}
+\caption{SonarQube activity page from the midterm phase: the history of analyses, with a failed and a passed quality gate.}
+\label{fig:res-sonar-mid}
+\end{figure}
+Figure~\ref{fig:res-sonar-mid} shows the SonarQube activity history from the midterm phase. The list on the left has one entry per analysis. Version 59 has the label ``Quality gate Failed'' and version 61 has ``Quality gate Passed'', and the graph shows 62 open issues at that time. The page proves that every pipeline run sends a new analysis to the server and that the gate result is recorded per build.
+
+\begin{figure}[htbp]
+\centering
+\todobox[0.32\textheight]{SonarQube project overview for ``DevOps Microservices Demo'' with the status ``Passed'' (Community Build 26.12): 0 new issues, coverage on new code and duplications. Open https://jenkins.run.place/sonar/dashboard?id=<project key> after the latest green build.}
+\caption{SonarQube quality gate passed on the final code (placeholder).}
+\label{fig:res-sonar-final}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\todobox[0.3\textheight]{Console output of the Trivy stage of a green build, showing the summary table per image with 0 HIGH and 0 CRITICAL findings. Open the build in Jenkins, choose ``Console Output'' and scroll to the stage ``Trivy scan''; capture the last table lines of two or three images.}
+\caption{Trivy scan output with no fixable HIGH or CRITICAL findings (placeholder).}
+\label{fig:res-trivy}
+\end{figure}
+
+\textbf{Results.} Build \#91 completed with the SonarQube analysis stage taking 56 s after the scanner was moved to its own container with a 2 GB limit (bug B15). The quality gate result was OK with no new issues. The analysis had once failed with an out-of-memory error (B14) and once restarted Jenkins (B15). The earlier gate failures led to real fixes in the code: build \#83 reported 38 open issues (code smells in the backend, frontend scripts, HTML and CSS), and all 38 were fixed (B12). Before that, findings on the login portal (B10) and on access management (B11) had been fixed in the same way. The Trivy scan found fixable HIGH and CRITICAL vulnerabilities in all images (27 in the frontend image and 51 in each Node image). After the base-image packages were upgraded and npm was removed from the runtime images, the scan reported none (B13). These results show that the gate and the scanner change the code, as intended, and are not only a formality.
+
+%======================================================================
+\section{Docker Compose versus Kubernetes}
+\label{sec:res-k8s}
+The platform has two deployment descriptions of the same 14 images and the database. Production runs with Docker Compose~\cite{compose} (Figure~\ref{fig:deploy-compose}). The alternative is a set of Kubernetes manifests~\cite{kubernetes} with Kustomize~\cite{kustomize} (Figure~\ref{fig:deploy-k8s}). Table~\ref{tab:compose-vs-k8s} compares them on the points that matter for this project.
+
+\begin{table}[htbp]
+\centering
+\caption{Docker Compose compared with Kubernetes for this project}
+\label{tab:compose-vs-k8s}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.7cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Aspect} & \textbf{Docker Compose (production)} & \textbf{Kubernetes (Kustomize)}\\
+\midrule
+Files & \texttt{docker-compose.yml}, \texttt{docker-compose.prod.yml} & \texttt{kubernetes/base}, overlays \texttt{local} and \texttt{production}\\
+Resources & 15 application containers plus monitoring containers on one host & 14 Deployments, 1 StatefulSet, 16 Services, 1 Ingress in the production overlay\\
+Start-up & One command (\texttt{docker compose up -d}) over SSH & \texttt{kubectl apply -k} on a cluster; the cluster itself must exist first\\
+Scaling & Manual (\texttt{--scale}), one host only & 3 HorizontalPodAutoscalers; pods can spread over nodes\\
+Self-healing & Restart policy and health checks restart a failed container & Probes, ReplicaSets and rescheduling replace failed pods\\
+Release safety & Images are pulled and replaced; short gap per service & Rolling updates; 4 PodDisruptionBudgets keep pods available\\
+Network policy & One shared network \texttt{app-net}; only nginx publishes ports & 16 NetworkPolicies allow only the required paths\\
+Secrets and config & \texttt{.env} file written by Jenkins & ConfigMap and Secret objects (example Secret in the repository)\\
+TLS & nginx-proxy with an ACME companion (Let's Encrypt~\cite{rfc8555,letsencrypt}) & Ingress resource; certificates come from the cluster\\
+Memory cost & About 253 MiB for the application at idle (Section~\ref{sec:res-perf}) & Not measured; the control plane adds its own overhead\\
+Skills needed & Docker and a shell & Cluster, manifests, kubectl, a certificate manager\\
+Status here & Live at \texttt{learning.run.place} & 114 of 114 resources valid with kubeconform~\cite{kubeconform}; live cluster run pending\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Validation result.} The rendered production overlay was checked against the Kubernetes schema with kubeconform, and all 114 resources are valid. This proves that the manifests are well formed, but it does not prove that the pods start, that the probes pass or that the autoscaler reacts.
+
+\textbf{What is pending.} The test on a local kind cluster~\cite{kind} could not be completed. The kind node container failed with a ``Too many open files'' error because the host limit \texttt{fs.inotify.max\_user\_instances} was 128, which is too low for the other clusters already running on the same development machine. Raising the limit needs root rights on that host and was not done. The commands to run the test on another machine are in \texttt{kubernetes/README.md}. The figure below is left empty for that reason, and no claim about pod readiness, the smoke test or autoscaling is made in this report.
+\begin{figure}[htbp]
+\centering
+\todobox[0.28\textheight]{Output of \texttt{kubectl get pods,hpa -n microservices} on a working kind cluster (local overlay) after \texttt{kubectl apply -k kubernetes/overlays/local}: all pods Running and Ready, and the three HorizontalPodAutoscalers with their current and target CPU. Run on a machine where \texttt{sysctl fs.inotify.max\_user\_instances} is at least 512.}
+\caption{Pods and autoscalers on a Kubernetes cluster (placeholder, pending the live run).}
+\label{fig:res-k8s}
+\end{figure}
+
+\textbf{Recommendation.} Compose is the right choice for one server, a small team and a few thousand users. It starts in seconds, uses little memory, is easy to debug, and the whole production setup is two files. This is why it runs the live site. Kubernetes becomes the better choice when the platform needs more than one node, automatic scaling, rolling releases without a gap or strict network isolation, or when many teams share a cluster. The cost is a cluster to run and update and more concepts to learn. Because the manifests are already written and valid, the move can be made later without changing the services, which follows the twelve-factor approach~\cite{twelvefactor}.
+
+%======================================================================
+\section{Bug Tracking}
+\label{sec:res-bugs}
+Table~\ref{tab:bugs} lists the 20 bugs that were found and fixed during the project, with the root cause, the fix and the pull request that holds it. Most of them come from the pipeline and not from the services, and their severity is mainly medium to high because a broken pipeline stops every release.
+
+\input{data/bug_table}
+
+Four of the bugs were the most instructive.
+\begin{itemize}[itemsep=3pt]
+\item \textbf{B02 (empty Terraform directory).} Jenkins runs inside a container and uses the host's Docker daemon. A bind mount path that is valid inside the Jenkins container therefore points to a different, empty place on the host. The fix was to mount the named volume by name. The lesson is that paths in a Docker-outside-of-Docker setup belong to the host.
+\item \textbf{B04 and B05 (sandbox errors).} The Jenkins script sandbox rejects some Groovy calls and does not keep top-level variables as fields. Both failures were found only by running the pipeline, because they cannot be tested outside Jenkins. The fix was small, but it took three builds to find, which shows why a pipeline needs the same testing as code.
+\item \textbf{B13 (vulnerabilities in every image).} The Trivy scan reported 27 findings in the frontend image and 51 in each Node image. Most came from operating-system packages and from npm itself, which the services do not need at run time. Upgrading the packages and removing npm brought the count to zero and made the images smaller. The lesson is that a runtime image should contain only what it runs.
+\item \textbf{B14 and B15 (scanner memory).} The scanner started a second JVM that ignored the memory option, and the analysis (about 1.7 GB) pushed Jenkins over its container limit and restarted it. Running the scanner in its own container with a separate limit removed the problem, and the analysis stage then took 56 s in build \#91. The lesson is to give heavy work its own resource limit, so that one stage cannot take down the CI server.
+\end{itemize}
+
+%======================================================================
+\section{User Feedback Summary}
+\label{sec:res-feedback}
+No user feedback has been collected so far. This section defines how it will be collected, and the table has the final structure with empty rows, so that the answers can be entered without changing the layout. No feedback has been invented.
+
+\textbf{Method.} Five users will try the live site at \texttt{learning.run.place} for about ten minutes each: the industry mentor, two classmates and two non-technical users. Each user is asked to register, find a product, pay with the test card and open the account page. They then fill in a short questionnaire in which they rate four aspects on a scale from 1 (poor) to 5 (excellent) and may add a comment. The aspects are \emph{ease of use}, \emph{speed}, \emph{look} and \emph{documentation} (the \texttt{/docs} page and the Swagger UI). Ratings will be reported as they were given, together with the number of respondents. With five users the result is a first indication, not a statistical survey.
+
+\begin{table}[htbp]
+\centering
+\caption{User Feedback Summary (ratings out of 5)}
+\label{tab:feedback}
+\small
+\begin{tabularx}{\linewidth}{@{}p{3.3cm}cccc X@{}}
+\toprule
+\textbf{Respondent} & \textbf{Ease of use} & \textbf{Speed} & \textbf{Look} & \textbf{Docs} & \textbf{Main comment}\\
+\midrule
+Industry mentor & -- & -- & -- & -- & \textit{[to be collected]}\\
+Classmate 1 & -- & -- & -- & -- & \textit{[to be collected]}\\
+Classmate 2 & -- & -- & -- & -- & \textit{[to be collected]}\\
+Non-technical user 1 & -- & -- & -- & -- & \textit{[to be collected]}\\
+Non-technical user 2 & -- & -- & -- & -- & \textit{[to be collected]}\\
+\midrule
+\textbf{Average} & -- & -- & -- & -- & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Summary of Results}
+The results show that the platform does what the requirements in Chapter~2 ask of it. All user-facing pages work end to end on a local copy of the stack, including registration, login with an HttpOnly session cookie, the shop, the checkout saga and the test-mode payment (Section~\ref{sec:res-snap}). Each service keeps its data in its own database schema, and no full card number is ever stored (Section~\ref{sec:res-db}). All 23 validation cases passed (Table~\ref{tab:validation}). Under load the stack answered 48,000 requests without a single failure, and the slowest endpoint was the analytics summary, which calls four other services for every request (Section~\ref{sec:res-perf}). The pipeline blocks a change on failing tests, a failed quality gate or a fixable high-severity vulnerability, and the bugs found during the work were traced to their causes and fixed (Table~\ref{tab:bugs}). Two pieces of evidence are still open: the live run of the Kubernetes setup on a kind cluster, and the user feedback in Table~\ref{tab:feedback}.

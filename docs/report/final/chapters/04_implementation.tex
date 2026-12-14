@@ -1,0 +1,309 @@
+% Chapter 4: Implementation, Testing and Maintenance
+\chapter{Implementation, Testing and Maintenance}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+This chapter describes how the platform was built and kept running. It lists the tools and their versions, the coding standards that the pipeline enforces, the schedule followed, the testing techniques with the test plan and results, and the maintenance procedures used on the live site \texttt{https://learning.run.place}.
+
+\section{Introduction to Tools and Technologies}
+Every tool in Table~\ref{tab:tools} is open source or has a free tier, and every version is taken from a file in the repository (a Dockerfile, a \texttt{package.json}, a Compose file or the \texttt{Jenkinsfile}). Where the repository uses a floating tag such as \texttt{latest}, the table says so instead of naming a version.
+
+\begin{table}[htbp]
+\caption{Tools and technologies used in the project}\label{tab:tools}
+\centering\small
+\begin{tabularx}{\linewidth}{@{}L{3.1cm}L{4.9cm}Y@{}}
+\toprule
+\textbf{Tool} & \textbf{Version (source file)} & \textbf{Purpose}\\
+\midrule
+Node.js & 20 (image \texttt{node:20-alpine}) & Runtime of the 12 backend services and the gateway\\
+Express & \texttt{\^{}4.19.2} & HTTP routing and middleware\\
+PostgreSQL & 16 (image \texttt{postgres:16-alpine}) & Shared database, one schema per service\\
+\texttt{pg}, \texttt{bcryptjs}, \texttt{jsonwebtoken} & \texttt{\^{}8.23.1}, \texttt{\^{}3.0.3}, \texttt{\^{}9.0.3} & Database driver, password hashing, session tokens\\
+Docker and Compose & Engine on the server; Compose file format without a version key & Image build and container orchestration on one host\\
+Nginx (frontend) & \texttt{nginx-unprivileged:alpine} & Serves the static site on port 8080 as user 101\\
+nginx-proxy, acme-companion & \texttt{latest} tags & TLS termination and automatic Let's Encrypt certificates\\
+Jenkins & \texttt{lts} image & CI/CD server running the pipelines\\
+SonarQube & Community Build 26.12; scanner CLI 12.5.0.4351 & Static analysis and quality gate\\
+Trivy & 0.77.0 (image \texttt{aquasec/trivy}) & Image vulnerability scan\\
+Jest and supertest & \texttt{\^{}30.5.2}, \texttt{\^{}7.3.2} & Unit and API tests with coverage\\
+Prometheus, node-exporter, cAdvisor & \texttt{latest} tags & Metrics collection and alert rules\\
+Loki, Promtail & \texttt{latest} tags & Log aggregation\\
+Grafana & Local installation on the developer PC & Dashboards over Prometheus and Loki\\
+Ansible & Playbooks in \texttt{ansible/} & Server set-up, application deployment, backup cron job\\
+Terraform & \texttt{latest} image, stage disabled & Provision a demo EC2 instance (kept as comments)\\
+Kubernetes, Kustomize & Manifests validated against 1.31.0 & Alternative deployment with base and overlays\\
+kind, kubeconform & \texttt{latest} images & Local test cluster; manifest schema validation\\
+Swagger UI, OpenAPI & \texttt{swagger-ui-express} \texttt{\^{}5.0.1} & Interactive API documentation served by the gateway\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Node.js and Express}
+All backend services are small Express applications written in JavaScript on Node.js~\cite{nodejs,express}. They share one helper file, \texttt{services/shared/service-kit.js}, which is copied into each image at build time. The kit creates the Express app with a 10 kB JSON limit, removes the \texttt{X-Powered-By} header, adds a Prometheus \texttt{/metrics} route, a \texttt{/health} route and one final error handler. It also provides \texttt{startIfMain}, which opens a port only when the file is run as a program. Tests \texttt{require} the same file and receive the app without a listening socket, which is what makes supertest possible (Listing~\ref{lst:kit}).
+
+\begin{lstlisting}[caption={Start-up helper in \texttt{services/shared/service-kit.js}},label={lst:kit}]
+function createApp({ jsonLimit = '10kb', service } = {}) {
+  const app = express();
+  app.disable('x-powered-by');
+  if (service) addMetrics(app, service);
+  app.use(express.json({ limit: jsonLimit }));
+  return app;
+}
+function startIfMain(mod, app, options) {
+  if (require.main !== mod) return false;
+  start(app, options);
+  return true;
+}
+\end{lstlisting}
+
+The authentication service signs a JSON Web Token~\cite{rfc7519} after a successful login and stores it in a cookie that page scripts cannot read. Passwords are hashed with bcrypt~\cite{provos1999bcrypt}. Listing~\ref{lst:cookie} shows the cookie options and the session function.
+
+\begin{lstlisting}[caption={Session cookie in \texttt{services/auth-service/server.js}},label={lst:cookie}]
+const COOKIE_OPTIONS = { httpOnly: true, sameSite: 'strict', secure: true, path: '/' };
+function startSession(res, account) {
+  const token = jwt.sign(
+    { sub: String(account.id), uid: account.user_id,
+      username: account.username, role: account.role },
+    JWT_SECRET, { expiresIn: `${SESSION_HOURS}h` });
+  res.cookie(COOKIE_NAME, token,
+    { ...COOKIE_OPTIONS, maxAge: SESSION_HOURS * 3_600_000 });
+}
+\end{lstlisting}
+
+\subsection{PostgreSQL 16}
+PostgreSQL~\cite{postgres} runs as one container in production Compose (\texttt{postgres:16-alpine}) with its data folder on the host under \texttt{data/postgres}. Each service owns a schema (for example \texttt{auth\_svc}) and creates its tables with an idempotent migration when it starts. The services use the \texttt{pg} driver with parameterised queries only. The local CI stack uses a separate \texttt{postgres:15-alpine} container for SonarQube's own data.
+
+\subsection{Docker and Docker Compose}
+Each service has a Dockerfile based on \texttt{node:20-alpine}. The build context is \texttt{./services}, so that the shared kit can be copied in. The images install locked dependencies with \texttt{npm ci --omit=dev --ignore-scripts}, remove npm and Yarn from the final layer, and run as the unprivileged \texttt{node} user~\cite{docker}. Compose~\cite{compose} describes the 15 application containers in \texttt{docker-compose.prod.yml}, with \texttt{IMAGE\_TAG} and \texttt{REGISTRY} taken from the environment, so the same file serves normal deployment and rollback.
+
+\subsection{Nginx, nginx-proxy, acme-companion and Let's Encrypt}
+The frontend container uses the unprivileged Nginx image~\cite{nginx} and proxies API calls to the gateway. In front of it, the \texttt{nginx-proxy} container discovers containers through the Docker socket and routes the domain \texttt{learning.run.place} to the frontend. The \texttt{acme-companion} container requests and renews certificates automatically using the ACME protocol~\cite{rfc8555} from Let's Encrypt~\cite{letsencrypt}, so no certificate is handled by hand.
+
+\subsection{Jenkins}
+Jenkins~\cite{jenkins} runs in a container on the CI host \texttt{https://jenkins.run.place}, behind its own Nginx reverse proxy (\texttt{ci/}). The main pipeline is the \texttt{Jenkinsfile}; two more files define the rollback job (\texttt{Jenkinsfile.rollback}) and an Ansible-based job (\texttt{Jenkinsfile.ansible}). Steps that need Node.js, the Sonar scanner or Trivy run in short-lived containers through the host Docker socket, so the Jenkins image itself stays small. Listing~\ref{lst:jenkins} shows the unit-test stage.
+
+\begin{lstlisting}[caption={Unit tests stage of the \texttt{Jenkinsfile}},label={lst:jenkins}]
+stage('Unit tests') {
+  steps { script { timedStage('Unit tests') {
+    sh '''
+      docker run --rm \
+        --user "$(id -u):$(id -g)" \
+        -e HOME=/tmp -e CI=true \
+        -v jenkins_home:/var/jenkins_home \
+        -w "$WORKSPACE" \
+        node:20-alpine \
+        sh -c 'npm ci --no-audit --no-fund && npm test'
+    '''
+  } } }
+}
+\end{lstlisting}
+
+\subsection{SonarQube}
+SonarQube~\cite{sonarqube} Community Build 26.12 runs next to Jenkins and is reached under the path \texttt{/sonar}. The scanner runs in its own container with a 2 GB memory limit, because an earlier version of the stage ran inside the Jenkins container and caused out-of-memory restarts of Jenkins itself (builds \#89 and \#90, fixed in pull request \#40). The project uses the built-in \emph{Sonar way} quality gate. The scan reads \texttt{services/} as sources, \texttt{tests/} as tests and the Jest coverage report \texttt{coverage/lcov.info}; the frontend and the generated OpenAPI file are excluded from coverage. Listing~\ref{lst:sonar} shows the analysis properties.
+
+\begin{lstlisting}[caption={Analysis properties passed to the scanner},label={lst:sonar}]
+-Dsonar.projectKey=devops-microservices-demo
+-Dsonar.sources=services
+-Dsonar.exclusions=**/node_modules/**,**/package-lock.json
+-Dsonar.tests=tests
+-Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
+-Dsonar.coverage.exclusions=services/frontend/**,services/api-gateway/openapi.js
+\end{lstlisting}
+
+\subsection{Trivy}
+Trivy~\cite{trivy} (\texttt{aquasec/trivy:0.77.0}) scans each of the 14 freshly built images before anything is pushed. It looks for vulnerabilities only, at severity HIGH and CRITICAL, and ignores CVEs that have no fix yet, because nobody can act on those. A fixable finding makes the stage fail and the images are not pushed. Accepted exceptions go into \texttt{.trivyignore} with a reason and an expiry date; the file currently contains no active entries. A text report per image is archived on every run.
+
+\subsection{Jest and supertest}
+Jest~\cite{jest} runs all tests from the repository root with \texttt{jest --coverage}. The \texttt{moduleNameMapper} setting in \texttt{package.json} points the \texttt{express}, \texttt{pg} and related imports to the root \texttt{node\_modules}, so one installation serves every service. Supertest calls the Express app directly without opening a port. The database is replaced by a small fake pool in \texttt{tests/helpers.js}: a test registers SQL patterns with \texttt{pool.on(...)}, and the first matching handler answers the query. Coverage is collected from \texttt{services/*/server.js} and \texttt{services/shared/*.js}.
+
+\subsection{Prometheus, Loki, Promtail, Grafana, cAdvisor and node-exporter}
+Each service exposes request counts and a latency histogram on \texttt{/metrics} in the Prometheus text format, produced by the shared kit without an extra npm dependency. Prometheus~\cite{prometheus} scrapes the services, node-exporter (host metrics) and cAdvisor (per-container metrics). Promtail reads the Docker and service log files and ships them to Loki~\cite{loki}. Grafana~\cite{grafana} runs on a local PC and reads both data sources, so the production server does not carry a dashboard container. Three alert rules are defined in \texttt{monitoring/prometheus/alerts.yml} (Section~\ref{sec:maintenance}).
+
+\subsection{Ansible and Terraform}
+Ansible~\cite{ansible} playbooks in \texttt{ansible/} prepare a server (\texttt{playbook-deploy-server.yml}), deploy the application (\texttt{playbook-deploy-app.yml}), install Jenkins (\texttt{playbook-jenkins.yml}) and install the backup cron job (\texttt{playbook-backup.yml}). A single \texttt{site.yml} runs them in order. Terraform~\cite{terraform} was used early in the project to create a demo EC2 instance from a Jenkins parameter. That stage and its parameters are now commented out in the \texttt{Jenkinsfile} and the \texttt{terraform/} folder remains for reference, because the production server is long-lived and no longer rebuilt on each run.
+
+\subsection{Kubernetes, Kustomize, kind and kubeconform}
+The \texttt{kubernetes/} folder holds an alternative deployment~\cite{kubernetes}. The \texttt{base/} folder has one manifest per service, a ConfigMap, an example Secret, an Ingress, a NetworkPolicy, PodDisruptionBudgets and HorizontalPodAutoscalers. Two Kustomize~\cite{kustomize} overlays, \texttt{local} and \texttt{production}, change only image tags, replica counts and pull policy. The \texttt{local} overlay is used with kind~\cite{kind}, which runs a cluster inside Docker; helper scripts in \texttt{kubernetes/scripts/} create the cluster, build and load images, and run a smoke test. The rendered manifests are validated with kubeconform~\cite{kubeconform} against Kubernetes 1.31.0; the result recorded in \texttt{kubernetes/docs/verification.md} is 114 of 114 resources valid for the local and production overlays together. A live kind run is still pending. Listing~\ref{lst:kustomize} shows part of the local overlay.
+
+\begin{lstlisting}[caption={Part of \texttt{kubernetes/overlays/local/kustomization.yaml}},label={lst:kustomize}]
+resources:
+  - ../../base
+images:
+  - name: docker.io/gurlx/frontend
+    newName: docker.io/gurlx/frontend
+    newTag: local
+patches:
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
+\end{lstlisting}
+
+\subsection{Swagger and OpenAPI}
+The gateway serves an OpenAPI~3 description of all routes~\cite{openapi} and renders it with Swagger UI, so every endpoint can be tried from the browser. The same document is listed in Appendix~C.
+
+\section{Coding Standards}
+The standards in Table~\ref{tab:coding-standards} are enforced by tools wherever possible, so that they do not depend on memory. Much of the Sonar clean-up in the Git history (for example pull requests \#19, \#21, \#22 and \#32) shows the gate catching real issues, which were then fixed in the same branch.
+
+\begin{table}[htbp]
+\caption{Coding Standards Checklist}\label{tab:coding-standards}
+\centering\small
+\begin{tabularx}{\linewidth}{@{}L{3.2cm}L{5.4cm}Y@{}}
+\toprule
+\textbf{Standard} & \textbf{How it is enforced} & \textbf{Evidence}\\
+\midrule
+SonarQube rules (Sonar way) & Blocking \texttt{Quality Gate} stage; a failed gate stops the build before images are built & \texttt{Jenkinsfile}; commit \texttt{e7143e6} cleared all server-reported issues\\
+No secrets in code & Passwords and keys are Jenkins credentials (\texttt{postgres-password}, \texttt{jwt-secret}); the deploy step writes them to a \texttt{.env} file created under \texttt{umask 077} (mode 0600) and never to a command line; \texttt{.env} is git-ignored & \texttt{Jenkinsfile} deploy stage; \texttt{.env.example}\\
+Parameterised SQL & All queries use \texttt{\$1, \$2} placeholders with the \texttt{pg} driver; the admin search escapes \texttt{LIKE} wildcards before binding & Tests check the bound parameters (\texttt{tests/auth-service.test.js})\\
+Input validation & Each route validates type, length and format and returns 400 with a message; ids go through \texttt{toId}; JSON bodies are limited to 10 kB & \texttt{service-kit.js}; validation tests\\
+Non-root containers & \texttt{USER node} in service images, \texttt{nginx-unprivileged} (uid 101) for the frontend & Dockerfiles\\
+Health endpoints & \texttt{/health} on every service returns 503 when the database is down; Docker \texttt{HEALTHCHECK} calls it every 15 s & \texttt{addHealthRoute}; Dockerfiles\\
+Structured logs & One JSON line per event (\texttt{time}, \texttt{service}, fields) via \texttt{appendLog}; passwords and card numbers are never logged & \texttt{auth.log}, \texttt{payments.log}, \texttt{orders.log}; log tests\\
+Consistent error handling & One error handler returns \texttt{\{ error: ... \}} with 400, 413 or 500; async routes use \texttt{wrap} & \texttt{addErrorHandler}, \texttt{wrap}\\
+Naming and layout & Services named \texttt{<domain>-service}; \texttt{camelCase} in code and \texttt{snake\_case} in SQL; one \texttt{server.js} per service & Repository layout\\
+Pull-request workflow & Work on a feature or fix branch, merge into \texttt{main} by pull request; the pipeline runs on the merged code & 41 pull requests on GitHub\\
+Commit identity & Commits carry the author's own name and e-mail, and messages follow a short \texttt{type: summary} form (\texttt{feat}, \texttt{fix}, \texttt{ci}, \texttt{docs}) & \texttt{git log}\\
+Dependencies and images & Locked installs with \texttt{npm ci}; scripts blocked; Trivy fails on fixable HIGH or CRITICAL findings & \texttt{Dockerfile}s; \texttt{Jenkinsfile}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Project Scheduling Tools}
+The work ran from June to December 2026. The plan was kept as a Gantt chart (Fig.~\ref{fig:gantt}) and a module-wise table (Table~\ref{tab:schedule}). The chart groups the work into design, services, CI/CD, security, monitoring, backups, Kubernetes, testing and documentation, and shows which activities overlapped.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{gantt.png}
+\caption{Project schedule (Gantt chart), June--December 2026}\label{fig:gantt}
+\end{figure}
+
+\input{data/schedule_table}
+
+Progress was tracked with two sources that need no extra tool. First, GitHub pull requests: each feature or fix has one request, and the repository has 41 of them (\#1 to \#41), so the history reads as a dated list of finished work items. Second, the Jenkins build history, in which every build number is also the image tag, so a deployed version can be traced back to the commit and the test results of that build.
+
+\section{Testing Techniques and Test Plans}
+\subsection{Levels of Testing}
+\textbf{Unit and API tests.} The Jest suite tests each service's HTTP interface with supertest. The database is replaced by the fake pool, and calls between services are replaced by mocks, so a test checks one service's logic, status codes, bodies, SQL parameters and log output. The suite runs in about ten seconds, so it runs on every build.
+
+\textbf{Integration tests.} \texttt{docker compose up --build} starts all containers with a real PostgreSQL. Requests then travel through Nginx, the gateway and a service to the database. This checks routing, path rewriting, migrations and the schema relations that mocks cannot cover. After each deployment, \texttt{wait-healthy.sh} repeats a part of this check on the server.
+
+\textbf{System and acceptance tests.} The live site \texttt{https://learning.run.place} is exercised through the browser: registering, logging in, browsing products, using the cart, test-mode payment, and the admin page. The checks use the same accounts and flows a user would use.
+
+\textbf{Security testing.} Three automated checks run in the pipeline: SonarQube static analysis (SAST), the Trivy image scan, and a secret-handling rule (no secrets in the repository; Jenkins credentials only). A manual audit against the OWASP Top~10~\cite{owasp2021} is recorded in \texttt{SECURITY.md}. The payment service works in test mode and does not store full card numbers or security codes, which keeps it clear of the heaviest PCI DSS obligations~\cite{pcidss}.
+
+\textbf{Performance testing.} Apache Bench~\cite{ab} measured latency and throughput at 10, 25, 50 and 100 concurrent connections. The results are shown in Chapter~5 (Fig.~\ref{fig:load-latency}).
+
+\subsection{Test Plan for the Login Module}
+The login module is the authentication service (\texttt{auth-service}). Table~\ref{tab:test-plan-login} lists the plan; each row is implemented by a test in \texttt{tests/auth-service.test.js} and the row's test name is given in the steps column.
+
+\begin{table}[htbp]
+\caption{Test Plan for Login Module}\label{tab:test-plan-login}
+\centering\small
+\begin{tabularx}{\linewidth}{@{}L{0.9cm}L{2.9cm}L{4.9cm}L{3.6cm}L{1.6cm}@{}}
+\toprule
+\textbf{ID} & \textbf{Scenario} & \textbf{Steps} & \textbf{Expected result} & \textbf{Type}\\
+\midrule
+L-01 & Registration with valid data & \texttt{POST /register} with a username, e-mail and a password of 8--72 characters with a letter and a digit (\emph{creates the account, a profile and a secure session cookie}) & 201, account created, \texttt{HttpOnly}, \texttt{Secure} cookie set & Black-box\\
+L-02 & Invalid registration data & Submit short password, missing fields or an empty body (\emph{POST /register validation}) & 400 with a message listing every problem & Black-box\\
+L-03 & Duplicate e-mail or username & Register the same e-mail, then the same username (\emph{duplicate email -> 409}) & 409 for each case & Black-box\\
+L-04 & Registration flood & Send 11 valid registrations from one IP (\emph{11th registration -> 429}) & 429 with \texttt{Retry-After}; failed validations are not counted & White-box\\
+L-05 & Login without credentials & \texttt{POST /login} with no body, no password or no login (\emph{-> 400}) & 400 & Black-box\\
+L-06 & Unknown account & Login with a name that does not exist (\emph{unknown account -> 401}) & 401 & Black-box\\
+L-07 & Wrong password & Login with a known name and a wrong password (\emph{wrong password -> 401}) & 401 and a failure entry in \texttt{auth.log} & Black-box\\
+L-08 & Brute-force limit & Five failed logins, then a sixth (\emph{5 failed attempts then 429}) & 429; other accounts and IPs unaffected & White-box\\
+L-09 & Recovery after success or timeout & Log in correctly (\emph{a successful login clears the failure counter}); wait for the block window (\emph{an expired block window is lifted}) & Counter reset; login allowed again & White-box\\
+L-10 & Session check & \texttt{GET /me} with a valid cookie or Bearer token (\emph{valid cookie -> 200}) & 200 with public account fields only & Black-box\\
+L-11 & Missing or bad token & \texttt{GET /me} with no token, a bad token or the account deleted (\emph{no token -> 401}) & 401 in each case & Black-box\\
+L-12 & Logout & \texttt{POST /logout} (\emph{returns 204 and clears the cookie}) & 204; cookie cleared & Black-box\\
+L-13 & Admin access control & Customer calls \texttt{/admin/accounts} (\emph{customer -> 403}); a demoted admin uses an old token & 403; access lost at once & Black-box\\
+L-14 & Weak signing key & Start the service with a \texttt{JWT\_SECRET} under 16 characters (\emph{a JWT\_SECRET shorter than 16 characters stops the process}) & Process exits & White-box\\
+L-15 & Log content & Register, log in, fail, log out; read \texttt{auth.log} (\emph{logged without secrets}) & One JSON line per event; no passwords or tokens & White-box\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Test Suite Summary and Coverage}
+Table~\ref{tab:tests} gives the number of tests and coverage per suite, and Fig.~\ref{fig:test-coverage} shows the same data as a chart. The full run in the repository root reports 366 passing tests in 11 suites and 99.75\,\% line coverage (811 of 813 lines), 99.58\,\% statements, 97.98\,\% branches and 99.43\,\% functions.
+
+\input{data/test_summary}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{test_coverage.png}
+\caption{Tests per service and line coverage per service}\label{fig:test-coverage}
+\end{figure}
+
+\subsection{Validation Test Cases}
+Table~\ref{tab:validation} lists the input validation cases, with the input, the expected response and the observed result.
+
+\input{data/validation_cases}
+
+\subsection{White-Box and Black-Box Testing}
+\textbf{Black-box testing} treats the service as a closed unit. The tester sends a request and compares the status code and body with the API description, without looking at the code. Rows L-01 to L-03, L-05 to L-07 and L-10 to L-13 in Table~\ref{tab:test-plan-login} are of this kind, as are the \texttt{curl} and Swagger checks and the acceptance tests on the live site. It finds missing validation, wrong status codes and broken routing.
+
+\textbf{White-box testing} uses knowledge of the code to reach internal paths. Examples are the rate-limit window that expires (L-09), the start-up check on \texttt{JWT\_SECRET} (L-14), the database error inside the admin guard that must return 500, and the case where the user service is unreachable during registration (the account is still created, with \texttt{user\_id} set to null). Coverage is the measure for this kind of testing: the branch coverage of 97.98\,\% shows how many decision outcomes were exercised, and the few lines left uncovered are visible in the SonarQube report.
+
+The two kinds complement each other. Black-box tests prove that the contract is kept, and white-box tests prove that the unusual paths behind it behave safely.
+
+\subsection{Quality Gate}
+The \emph{Sonar way} gate judges new code, so old findings cannot hide new ones and new problems cannot be added without notice. Its conditions are:
+\begin{itemize}[itemsep=2pt]
+  \item new issues greater than 0 fails the gate (this also covers the reliability, security and maintainability ratings of new code);
+  \item coverage on new code below 80\,\% fails;
+  \item duplicated lines on new code above 3\,\% fails;
+  \item security hotspots reviewed below 100\,\% fails.
+\end{itemize}
+The pipeline makes the gate blocking in three steps. The \texttt{SonarQube Analysis} stage fails if the scanner returns an error. The \texttt{Quality Gate} stage waits up to five minutes for the server's verdict through a webhook to Jenkins, and calls \texttt{error(...)} when the status is not \texttt{OK}. Because \texttt{Build images}, \texttt{Trivy image scan}, \texttt{Push images} and \texttt{Deploy to server} come later in the file, a red gate means that nothing is built, pushed or deployed. The gate was made blocking in pull request \#29; before that it only reported (commit \texttt{d16c3d3}). Together with the Trivy stage and the post-deploy health check, a change reaches production only after unit tests, static analysis, an image scan and a container health check have all passed.
+
+\section{Maintenance}\label{sec:maintenance}
+\subsection{Rollback}
+The main pipeline tags every image with its Jenkins build number. \texttt{Jenkinsfile.rollback} is a separate job with one parameter, \texttt{IMAGE\_TAG}. It checks that the value is digits only, writes the same \texttt{.env} file on the server with that tag, pulls the existing images from the registry, starts them and runs the same health check. Nothing is built or pushed, so a rollback takes about as long as a deployment minus the build. The images of the tag must still exist in the registry.
+
+\subsection{Backups and Restore}
+\texttt{scripts/backup.sh} takes a \texttt{pg\_dump} in custom format from the running database container, with no downtime, adds the \texttt{logs/} folder and a manifest with sizes and SHA-256 sums, and uploads the archive to Amazon S3 with AES-256 server-side encryption. Local copies are kept for three days by default. The Ansible playbook \texttt{playbook-backup.yml} installs a daily cron job at 07:00 server time that calls \texttt{backup-with-alert.sh}, which sends a message to Google Chat when a backup fails. \texttt{scripts/restore.sh} restores a local or \texttt{s3://} archive with \texttt{pg\_restore --clean --if-exists} in one transaction, so a failed restore changes nothing; it asks for confirmation unless \texttt{--yes} is given, and \texttt{--logs} also restores the logs. The raw \texttt{data/postgres} folder is deliberately not copied, because a live data directory may not restore.
+
+\subsection{Alerts and Health Checks}
+Prometheus evaluates three rules (Table~\ref{tab:alerts}). \texttt{scripts/wait-healthy.sh} runs on the server at the end of every deployment. It polls \texttt{docker compose ps} every five seconds, for up to 180 seconds, until every container is running and, where a health check exists, healthy. It then requests \texttt{/} and \texttt{/gateway-health} through the frontend container. On failure it prints the status table and the last 50 log lines of each unhealthy service and exits with a non-zero code, which turns the build red.
+
+\begin{table}[htbp]
+\caption{Prometheus alert rules}\label{tab:alerts}
+\centering\small
+\begin{tabularx}{\linewidth}{@{}L{3.2cm}L{7.3cm}Y@{}}
+\toprule
+\textbf{Alert} & \textbf{Condition} & \textbf{Severity, duration}\\
+\midrule
+\texttt{ServiceDown} & A service target cannot be scraped (\texttt{up == 0}) & Critical, 1 minute\\
+\texttt{HighErrorRate} & More than 5\,\% of requests return 5xx over 5 minutes & Warning, 5 minutes\\
+\texttt{HighLatencyP95} & 95th percentile latency above 0.5 s over 5 minutes & Warning, 5 minutes\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Logs}
+Services write JSON lines to files in a host folder that is mounted at \texttt{/app/logs}: \texttt{logs/auth.log} (registration, login, failures, role changes), \texttt{logs/payments.log} (payment attempts without card data) and \texttt{logs/orders.log} (order events). Because the folder is on the host, the logs survive a container being replaced, are included in each backup, and can be read with ordinary tools such as \texttt{tail} and \texttt{jq}. Promtail also forwards container output to Loki for searching in Grafana.
+
+\subsection{Dependency Updates and Scanning}
+Dependencies are pinned by lock files and installed with \texttt{npm ci}. An update is made on a branch, the unit tests and the Sonar gate check it, and Trivy checks the rebuilt images. Each Dockerfile runs \texttt{apk upgrade} so that operating-system fixes released after the base image was built are included. When Trivy reports a CVE that cannot be fixed at once, it is added to \texttt{.trivyignore} with a reason and an expiry date so that it is reviewed again.
+
+\subsection{Scaling Options}
+Compose runs one container per service on one host, so scaling means a larger server or a manual \texttt{docker compose up --scale} for stateless services. The Kubernetes manifests define HorizontalPodAutoscalers with a minimum of 2 and a maximum of 5 replicas and a target of 70\,\% CPU for the three busiest services (\texttt{api-gateway}, \texttt{product-service} and \texttt{order-service}). PodDisruptionBudgets keep some replicas running during node maintenance. The \texttt{local} overlay lowers the minimum to one replica for a small kind cluster. The comparison of both options is given in Chapter~5.
+
+\subsection{Common Operations}
+The following list is the short runbook used for the live system. Commands run in the deployment folder on the server unless stated otherwise.
+\begin{itemize}[itemsep=2pt]
+  \item \textbf{Deploy a change:} merge the pull request into \texttt{main} and start the Jenkins job; watch the stage view until \texttt{Deploy to server} and the health check are green.
+  \item \textbf{Roll back:} run the rollback job with the \texttt{IMAGE\_TAG} of the last good build.
+  \item \textbf{Check state:} \texttt{docker compose ps}, or \texttt{./wait-healthy.sh 180 5}.
+  \item \textbf{Read a service log:} \texttt{docker compose logs --tail 100 <service>}, or \texttt{tail -f logs/auth.log}.
+  \item \textbf{Restart one service:} \texttt{docker compose restart <service>}.
+  \item \textbf{Take a backup now:} \texttt{scripts/backup.sh}; use \texttt{--dry-run} first to see the plan.
+  \item \textbf{Restore:} \texttt{scripts/restore.sh --logs <archive>} after a fresh backup of the current state.
+  \item \textbf{Promote a user to admin:} add the username to \texttt{ADMIN\_USERNAMES} in the pipeline environment and deploy; the role is applied at the next login.
+  \item \textbf{Rotate a secret:} change the Jenkins credential (\texttt{postgres-password} or \texttt{jwt-secret}) and redeploy; a new \texttt{jwt-secret} ends all current sessions.
+  \item \textbf{Renew certificates:} no action; \texttt{acme-companion} renews them automatically.
+\end{itemize}
+
+\section{Summary}
+The implementation follows the design of Chapter~3 closely. All fourteen application images are built from the same pattern: a small Express server built on the shared \texttt{service-kit} module, a non-root container and a health endpoint. Quality is enforced by machines rather than by memory. The 366 Jest tests (99.75\% line coverage), the SonarQube quality gate and the Trivy scan each stop the pipeline on failure, so no change reaches the server without passing all three. The deployment is repeatable: Jenkins writes the secrets to a protected \texttt{.env} file, copies one Compose file, starts the stack and waits for every container to report healthy. Maintenance relies on the same automation. A bad release is undone by the rollback job, data is protected by the backup and restore scripts, and problems are noticed through the Prometheus alerts and the Grafana dashboard instead of through user complaints. The measured results of this work are presented in Chapter~5.

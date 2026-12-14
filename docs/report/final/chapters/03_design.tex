@@ -1,0 +1,834 @@
+% Chapter 3: System Design
+\chapter{System Design}
+
+% Local TikZ helpers for this chapter only (the shared styles live in the preamble).
+\tikzset{
+  decision/.style={diamond,aspect=2.4,draw,fill=yellow!20,font=\scriptsize,align=center,inner sep=0pt},
+  ent/.style={draw,fill=blue!8,align=left,font=\scriptsize,inner sep=3pt,rectangle split,rectangle split parts=2},
+  lbl/.style={font=\scriptsize,fill=white,inner sep=1pt},
+  life/.style={densely dashed,gray},
+  msg/.style={-{Stealth[length=2mm]},thin},
+  ret/.style={-{Stealth[length=2mm]},thin,dashed},
+}
+
+This chapter describes how the platform is designed. It begins with the design approach and the reasons for each major decision (Section~3.1). It then gives the detailed design of the architecture, services, request path, authentication, checkout, pipeline, deployment and observability (Section~3.2). Section~3.3 restates the system with structured tools (data flow diagrams, a sequence diagram, an activity diagram and a class-style diagram). Sections~3.4 and 3.5 cover the user interface and the database. Section~3.6 describes the methodology used to build the system and to carry a change from a commit to production.
+
+%======================================================================
+\section{Design Approach}
+\label{sec:design-approach}
+
+The platform is a small online shop (``DevOps Store'') whose purpose is to be a realistic workload for a complete DevOps toolchain. The design therefore has two goals. The application must be split into independently deployable parts, so that the pipeline, the monitoring and the container orchestration have something meaningful to manage. The delivery path must also be automatic and repeatable, from a commit to a running, monitored site. The following decisions follow from these goals.
+
+\subsection*{Microservices}
+The application is divided into twelve backend services, an API gateway and a static frontend, as described by Newman~\cite{newman2021} and Richardson~\cite{richardson2018}. Each service has one responsibility (for example \svc{payment-service} only records and refunds payments), its own port, its own container image and its own release cycle. A service can be restarted, scaled or replaced without rebuilding the others. The cost of this choice is more network calls and more moving parts, which the pipeline, the health checks and the monitoring are designed to absorb. Fowler describes the same trade-off~\cite{fowler2014}.
+
+\subsection*{Database per service through schemas}
+A strict database-per-service layout would need seven PostgreSQL servers, which the deployment server (a single EC2 instance) cannot carry. The compromise is one PostgreSQL 16 server with one schema per service: \texttt{user\_svc}, \texttt{product\_svc}, \texttt{order\_svc}, \texttt{cart\_svc}, \texttt{inventory\_svc}, \texttt{payment\_svc} and \texttt{auth\_svc}. Each service creates and migrates its own schema when it starts, and no service reads another service's tables. References between schemas (for example \texttt{order\_svc.orders.user\_id}) are logical only: there is no cross-schema foreign key, so a schema could later be moved to its own server without changing the code. Four of the twelve services (notification, review, shipping and search) hold small in-memory data sets and need no database.
+
+\subsection*{API gateway}
+Browsers never call a backend service directly. The \svc{api-gateway} is the single entry point for \texttt{/api/*}. It verifies the session token once, removes any identity headers sent by the client, adds trusted \texttt{X-User-*} headers, and proxies the request to the owning service. Services behind the gateway therefore do not repeat token checks. The gateway also hides internal routes: any path ending in \texttt{/metrics} returns 404, and the \texttt{/internal/*} routes of the inventory and payment services are not mapped at all, so they can only be called by other services on the private network.
+
+\subsection*{Stateless sessions with JWT}
+A session is a signed JSON Web Token (JWT)~\cite{rfc7519} stored in an HttpOnly cookie named \texttt{sid}. No session table or cache is needed, so any replica of the gateway can serve any request. This is what allows the gateway to run with two to five pods behind a Kubernetes HorizontalPodAutoscaler. Passwords are stored only as bcrypt hashes~\cite{provos1999bcrypt}.
+
+\subsection*{Saga for checkout}
+Checkout touches four services (cart, inventory, payment and order), each with its own data, so one database transaction cannot cover it. The design uses an orchestrated saga~\cite{garcia1987saga}: \svc{order-service} runs the steps in order and, if a later step fails, calls compensating actions on the earlier ones (release the stock, refund the payment). Section~3.2.5 gives the details.
+
+\subsection*{Twelve-factor configuration}
+Configuration is read from environment variables, following the twelve-factor method~\cite{twelvefactor}. Service addresses (for example \texttt{ORDER\_SERVICE\_URL}), the database URL, the JWT signing key and the public domain are all injected at start-up. The same image therefore runs unchanged on a laptop, in Docker Compose on the server and in Kubernetes. Required values are checked by \texttt{requiredEnv()} in the shared module and the process exits with a clear message if one is missing. In Compose, the \texttt{:?} syntax makes the deployment refuse to start without \texttt{POSTGRES\_PASSWORD} or \texttt{JWT\_SECRET}. Secrets are held in Jenkins credentials or a Kubernetes Secret and never appear in the repository.
+
+\subsection*{Infrastructure as code}
+Everything needed to rebuild the system is a file in the repository, following the infrastructure-as-code practice described by Humble and Farley~\cite{humble2010} and Forsgren et al.~\cite{forsgren2018}: the \texttt{Jenkinsfile} and \texttt{Jenkinsfile.rollback} for the pipeline, \texttt{docker-compose.prod.yml} and \texttt{ci/docker-compose.yml} for the two servers, Ansible playbooks for server set-up and backups~\cite{ansible}, Terraform files for an optional EC2 instance~\cite{terraform}, the \texttt{monitoring/} folder for Prometheus, Loki, Promtail and Grafana, and the Kustomize manifests in \texttt{kubernetes/} for the cluster alternative~\cite{kustomize}.
+
+\subsection*{Function-oriented rather than object-oriented design}
+The services are written in JavaScript on Node.js~\cite{nodejs} with Express~\cite{express}. Each service is a small file of route handlers (about 20 to 355 lines) that read a request, run one or two SQL statements or HTTP calls, and return JSON. There is no long-lived domain object with behaviour and no inheritance. The state lives in PostgreSQL, not in objects, and a request is a short pipeline from input to output. A function-oriented design is therefore the natural fit: pure helper functions such as the Luhn card check in \svc{payment-service} and \texttt{toId()} in the shared module are trivial to unit test, and the route handlers are thin wrappers around them. An object-oriented design with entity and repository classes would add layers without adding behaviour, and would make a 100-line service harder to read. The shared code is a flat module of functions (\texttt{service-kit.js}, Section~3.3.5), not a class hierarchy. For this reason the structured tools in Section~3.3 are data flow diagrams, sequence and activity diagrams and a component diagram, rather than a full class model.
+
+%======================================================================
+\section{Detail Design}
+\label{sec:detail-design}
+
+\subsection{Overall Architecture}
+\label{sec:architecture}
+
+Figure~\ref{fig:architecture} shows the complete system. There are two servers. The \emph{CI server} runs Jenkins, SonarQube (with its own PostgreSQL database) and an nginx reverse proxy with Certbot, all in containers, and is reachable at \texttt{jenkins.run.place}. The \emph{deploy server}, an AWS EC2 instance, runs the application and the monitoring agents and serves \texttt{learning.run.place}. Jenkins reaches the deploy server only over SSH. Grafana runs on the developer's own computer and reads Prometheus and Loki over the network, so the small server does not carry the dashboard itself.
+
+\begin{figure}[htbp]
+\centering
+\linespread{1}\selectfont
+\resizebox{\linewidth}{!}{%
+\tikz[font=\footnotesize]{%
+% external actors
+\node[ext] (dev) at (1.5,9.2) {Developer};
+\node[ext] (user) at (6.9,9.6) {Browser (customer / admin)};
+% CI zone
+\node[box=blue,text width=2.6cm] (gh) at (1.5,7.2) {GitHub\\(webhook)};
+\node[box=blue,text width=2.6cm] (jk) at (1.5,5.4) {Jenkins\\pipeline};
+\node[box=blue,text width=2.6cm] (sq) at (1.5,3.6) {SonarQube\\+ own DB};
+\node[ext,text width=2.6cm] (hub) at (1.5,1.8) {Docker Hub\\(images)};
+\begin{scope}[on background layer]
+\node[zone,fit=(gh)(jk)(sq)(hub),fill=blue!4,label={[font=\footnotesize\bfseries]below:CI server}] (ci) {};
+\end{scope}
+% Deploy zone
+\node[box=green,text width=2.8cm] (ngx) at (6.9,7.2) {nginx-proxy\\+ acme-companion\\(TLS 80/443)};
+\node[box=green,text width=2.6cm] (fe) at (10.6,7.2) {frontend\\(nginx :8080)};
+\node[box=green,text width=2.6cm] (gw) at (14.2,7.2) {api-gateway\\:8080, JWT check};
+\node[box=orange,text width=3.2cm] (idg) at (7.2,4.2) {\textbf{Identity}\\auth-service :3009\\user-service :3001};
+\node[box=orange,text width=3.9cm] (com) at (10.9,4.2) {\textbf{Commerce}\\product :3002, cart :3004\\order :3003, inventory :3005\\payment :3006};
+\node[box=orange,text width=3.4cm] (sup) at (15.0,4.2) {\textbf{Support}\\notification :3007\\review :3008, shipping :3010\\search :3011, analytics :3012};
+\node[store,text width=4.4cm] (pg) at (8.6,1.6) {PostgreSQL 16 (appdb)\\7 schemas, volume\\\texttt{./data/postgres}};
+\node[box=purple,text width=3.8cm] (mon) at (14.0,1.6) {Prometheus, cAdvisor,\\node-exporter,\\Loki, Promtail};
+\begin{scope}[on background layer]
+\node[zone,fit=(ngx)(fe)(gw)(idg)(com)(sup)(pg)(mon),fill=green!3,label={[font=\footnotesize\bfseries]below:Deploy server (AWS EC2, Docker Compose network \texttt{app-net})}] (dz) {};
+\end{scope}
+\node[ext,text width=2.8cm] (graf) at (14.0,-1.6) {Grafana\\(developer PC)};
+% flows
+\draw[arr] (dev) -- node[lbl,right]{push / PR} (gh);
+\draw[arr] (gh) -- (jk);
+\draw[arr] (jk) -- (sq);
+\draw[arr] (jk.west) -- ++(-0.8,0) |- node[lbl,pos=0.25,left]{push} (hub.west);
+\draw[arr] (user) -- node[lbl,right]{HTTPS} (ngx);
+\draw[arr] (ngx) -- (fe);
+\draw[arr] (fe) -- node[lbl,above]{/api/*} (gw);
+\draw[arr] (gw) -- (idg);
+\draw[arr] (gw) -- (com);
+\draw[arr] (gw) -- (sup);
+\draw[arr] (idg) -- (pg);
+\draw[arr] (com) -- (pg);
+\draw[darr] (mon.north) -- node[lbl,right]{scrape /metrics} (sup.south);
+\draw[darr] (graf.north) -- node[lbl,right]{queries :9090, :3100} (mon.south);
+\draw[arr] (jk.east) -- node[lbl,pos=0.45,above]{SSH deploy} (ngx.west);
+}%
+}
+\caption{Overall architecture: CI server, deploy server, services, database and monitoring.}
+\label{fig:architecture}
+\end{figure}
+
+The deploy server publishes only ports 80 and 443, both owned by \texttt{nginx-proxy}. Every other container is reachable only on the Compose network \texttt{app-net}. PostgreSQL has no published port. Prometheus (9090), Loki (3100) and cAdvisor (8081) are published for the remote Grafana and are meant to be restricted by the cloud security group to the developer's IP address, because they have no authentication of their own.
+
+\subsection{Service Catalogue}
+\label{sec:catalogue}
+
+Table~\ref{tab:services} lists every container of the application. Fifteen application containers run in production Compose: the frontend, the gateway, twelve backend services and PostgreSQL. The TLS proxy and its certificate companion are added by Compose in front of them, and the monitoring agents run in a separate Compose project.
+
+\begin{table}[htbp]
+\centering
+\caption{Service catalogue.}
+\label{tab:services}
+\small
+\begin{tabularx}{\linewidth}{@{}l r X l X@{}}
+\toprule
+\textbf{Service} & \textbf{Port} & \textbf{Responsibility} & \textbf{Data store} & \textbf{Depends on}\\
+\midrule
+\svc{frontend} & 8080 & Static pages, session check for protected pages, \texttt{/api} proxy & none & api-gateway\\
+\svc{api-gateway} & 8080 & Single entry point, JWT check, routing, Swagger UI, \texttt{/version} & none & all 12 services\\
+\svc{user-service} & 3001 & User profiles (id, name) & \texttt{user\_svc} & PostgreSQL\\
+\svc{product-service} & 3002 & Catalogue, categories, prices & \texttt{product\_svc} & PostgreSQL\\
+\svc{order-service} & 3003 & Orders, checkout saga & \texttt{order\_svc} & cart, inventory, payment, PostgreSQL\\
+\svc{cart-service} & 3004 & Per-user shopping cart & \texttt{cart\_svc} & product-service, PostgreSQL\\
+\svc{inventory-service} & 3005 & Stock levels, reserve and release & \texttt{inventory\_svc} & PostgreSQL\\
+\svc{payment-service} & 3006 & Test-mode card charge and refund & \texttt{payment\_svc} & PostgreSQL\\
+\svc{notification-service} & 3007 & Notification list (demo) & in memory & none\\
+\svc{review-service} & 3008 & Product reviews (demo) & in memory & none\\
+\svc{auth-service} & 3009 & Register, login, logout, session, admin accounts & \texttt{auth\_svc} & user-service, PostgreSQL\\
+\svc{shipping-service} & 3010 & Shipment status (demo) & in memory & none\\
+\svc{search-service} & 3011 & Catalogue name search (demo) & in memory & none\\
+\svc{analytics-service} & 3012 & Live totals from other services & none (aggregates) & user, order, product, auth\\
+PostgreSQL 16 & 5432 & Shared database server, one schema per service & volume & none\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The services fall into three groups. The \emph{identity} group (auth and user) handles accounts and sessions. The \emph{commerce} group (product, cart, order, inventory and payment) carries the shopping workflow and holds all money-related data. The \emph{support} group (notification, review, shipping, search and analytics) adds breadth to the system. Only analytics reads from other services; the other support services answer from their own data.
+
+\subsection{Request Flow}
+\label{sec:request-flow}
+
+Figure~\ref{fig:request-flow} follows a request from the browser to a service. TLS ends at \texttt{nginx-proxy}, which finds the target container from the \texttt{VIRTUAL\_HOST} label on the frontend and obtains and renews the Let's Encrypt certificate through \texttt{acme-companion}~\cite{rfc8555,letsencrypt}. The request then reaches the frontend container, an unprivileged nginx image~\cite{nginx} that listens on port 8080 and runs as user 101.
+
+The frontend's \texttt{nginx.conf} makes three kinds of decision. Requests under \texttt{/api/} are proxied to the gateway. Public pages (\texttt{/}, \texttt{/login}, \texttt{/register}, \texttt{/shop}) and static assets are served from disk. The protected pages \texttt{/docs}, \texttt{/api-docs}, \texttt{/account} and \texttt{/admin} use the nginx \texttt{auth\_request} module: nginx first sends a body-less sub-request to an internal location \texttt{/\_auth}, which calls \texttt{GET /api/auth/me} through the gateway with the browser's cookie. A 2xx answer lets the page load. A 401 answer is turned into a redirect to \texttt{/login?next=<original address>}. The raw files \texttt{docs.html}, \texttt{account.html} and \texttt{admin.html} redirect to the guarded paths so that they cannot be used to bypass the check.
+
+\begin{figure}[htbp]
+\centering
+\linespread{1}\selectfont
+\resizebox{\linewidth}{!}{%
+\tikz[font=\footnotesize,node distance=0.55cm]{%
+\node[ext] (br) {Browser};
+\node[box=green,right=1.0cm of br,text width=1.9cm] (np) {nginx-proxy\\TLS :443};
+\node[box=green,right=1.5cm of np,text width=2.2cm] (fe) {frontend nginx\\:8080};
+\node[box=blue,right=1.5cm of fe,text width=2.0cm] (gw) {api-gateway\\:8080};
+\node[box=orange,right=1.5cm of gw,text width=1.6cm] (sv) {backend\\service};
+\draw[arr] (br) -- (np);
+\draw[arr] (np) -- (fe);
+\draw[arr] (fe) -- node[lbl,above]{\texttt{/api/}} (gw);
+\draw[arr] (gw) -- (sv);
+\node[box=yellow,below=1.3cm of fe,text width=3.0cm] (static) {static pages\\(public) and assets};
+\node[box=yellow,below=1.3cm of gw,text width=3.9cm,xshift=0.6cm] (auth) {\texttt{/\_auth}\,$\to$\,\texttt{/api/auth/me}\\(session check)};
+\draw[arr] (fe) -- (static);
+\draw[darr] (fe.south east) -- node[lbl,pos=0.45,above]{\texttt{auth\_request}} (auth.north west);
+\draw[darr] (auth.north) -- (gw.south);
+\node[box=red,below=1.0cm of static,text width=5.6cm] (guard) {\texttt{/docs}, \texttt{/api-docs}, \texttt{/account}, \texttt{/admin}\\2xx: serve page \quad 401: 302 to \texttt{/login?next=}};
+\draw[arr] (static) -- (guard);
+}%
+}
+\caption{Request flow from the browser through nginx-proxy, the frontend nginx and the API gateway to a service.}
+\label{fig:request-flow}
+\end{figure}
+
+At the gateway the request passes through four steps in a fixed order. First, any path under \texttt{/api} that ends in \texttt{metrics} (after URL decoding) is answered with 404. Second, the four identity headers (\texttt{x-user-id}, \texttt{x-account-id}, \texttt{x-username}, \texttt{x-user-role}) are deleted from the incoming request, so a client can never forge them. Third, the token from the \texttt{sid} cookie or an \texttt{Authorization: Bearer} header is verified; if valid, the headers are rebuilt from its claims, and if not, the request continues as anonymous. Fourth, a rule decides whether a session is required: every non-GET request to \texttt{/api/} (except \texttt{/api/auth/} and the health checks) needs one, as do \texttt{GET /api/cart}, \texttt{/api/orders/mine} and \texttt{/api/payments/mine}. Reads of the catalogue stay public, so visitors can browse. A missing session gives 401, and an account without a user profile gives 403.
+
+Finally, the gateway proxies the request. Each service has a prefix (for example \texttt{/api/orders}) that is rewritten to the service's own path (\texttt{/orders}); \texttt{/api/auth} is rewritten to the root of \svc{auth-service}. The route \texttt{/api/health/<service>} reaches the \texttt{/health} endpoint of each service, which the dashboard uses for its status lights.
+
+\subsection{Authentication Design}
+\label{sec:auth-design}
+
+Authentication is owned by \svc{auth-service}. A person registers with a username (3 to 30 characters from \texttt{a-z 0-9 \_ . -}), an e-mail address, an optional full name and a password. The service stores a bcrypt hash with cost factor 10~\cite{provos1999bcrypt}, creates a matching profile in \svc{user-service}, and links the two through \texttt{auth\_svc.accounts.user\_id}. Login accepts either the username or the e-mail address. When the account does not exist, the password is still compared against a dummy hash, so a failed login takes about the same time either way and does not reveal which usernames exist.
+
+On success the service signs a JWT whose claims are the account id (\texttt{sub}), the profile id (\texttt{uid}), the username and the role. The token lives for 8 hours by default (\texttt{SESSION\_HOURS}). It is sent to the browser as the cookie \texttt{sid} with these flags:
+
+\begin{itemize}[nosep]
+\item \textbf{HttpOnly}: page scripts cannot read the cookie, which limits the damage of a cross-site scripting flaw~\cite{owasp2021}.
+\item \textbf{SameSite=Strict}: the browser does not send the cookie on cross-site requests, which defeats cross-site request forgery for the API.
+\item \textbf{Secure}: the cookie travels only over HTTPS. Browsers treat \texttt{http://localhost} as a secure context, so local development still works.
+\item \textbf{Path=/} and \textbf{Max-Age} equal to the token lifetime.
+\end{itemize}
+
+There are two roles, \texttt{customer} (the default) and \texttt{admin}. Admin status can be given by listing a username in \texttt{ADMIN\_USERNAMES} or by an SQL update. The admin routes of \svc{auth-service} (list, change and delete accounts, statistics) do not trust the role inside the token. They read the current role from the database on every call, so an account that has been demoted or deleted loses access immediately, even while its token is still valid. Failed logins are limited to 5 per account and address in 15 minutes, and registrations to 10 per address per hour; the counters are held in memory in each container. Authentication events (register, login, logout, rate limiting) are appended as JSON lines to \texttt{auth.log}, never including passwords.
+
+\subsection{Checkout Saga Design}
+\label{sec:saga-design}
+
+Checkout is a single call, \texttt{POST /api/orders/checkout}, from a signed-in user with a card in the request body. \svc{order-service} acts as the saga coordinator, in the sense of Garcia-Molina and Salem~\cite{garcia1987saga}. The steps and their compensations are:
+
+\begin{table}[htbp]
+\centering
+\caption{Checkout saga steps and compensating actions.}
+\label{tab:saga}
+\small
+\begin{tabularx}{\linewidth}{@{}c l X X@{}}
+\toprule
+\textbf{Step} & \textbf{Service} & \textbf{Action} & \textbf{If it fails}\\
+\midrule
+1 & cart-service & Read the user's cart (prices come from product-service) & 502 if unavailable, 400 if the cart is empty\\
+2 & inventory-service & \texttt{POST /internal/reserve}: reserve all items or none & 409 with the product name if stock is short; 502 if unavailable\\
+3 & payment-service & \texttt{POST /internal/charge}: validate and charge the test card & Release the stock; 402 (declined), 400 (invalid card) or 502\\
+4 & order-service & Insert one order row per cart line in one database transaction & Release the stock \emph{and} refund the payment; the error is returned\\
+5 & cart-service & \texttt{DELETE /cart}: empty the cart & Only logged; the order stays valid\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Every checkout gets a random reference (a UUID) that is stored on the payment row and on every order row, so the two can be matched later. Calls between services use a 3-second timeout, and the release and refund calls never throw, so a failing compensation cannot hide the original error. Each attempt that reaches the charge writes one line to \texttt{orders.log} with the status (\texttt{paid}, \texttt{payment\_declined}, \texttt{payment\_failed} or \texttt{save\_failed}). The log has no card data. The payment service is a fake gateway in test mode: it checks the card number with the Luhn algorithm, recognises two test cards that are always declined (\texttt{4000000000000002} and \texttt{4000000000009995}), and stores only the brand, the last four digits, the expiry and the cardholder name, in line with the PCI DSS rule that the full number and the security code must not be kept~\cite{pcidss}. Its \texttt{/internal/*} routes are not exposed by the gateway.
+
+This design is not a distributed transaction. Between a successful charge and a failed order insert there is a short window in which the state is inconsistent, and a crash of \svc{order-service} inside that window would leave a payment without an order. The compensation covers failures that the service survives. A recovery job that scans for payments with no order would close the gap, and is listed as future work.
+
+
+\subsection{CI/CD Pipeline Design}
+\label{sec:pipeline-design}
+
+The pipeline is a declarative Jenkins pipeline~\cite{jenkins} in the \texttt{Jenkinsfile}. A GitHub webhook starts it on a push. Figure~\ref{fig:pipeline} shows the stages. Quality checks come first, and nothing is published until all of them pass.
+
+\begin{figure}[htbp]
+\centering
+\linespread{1}\selectfont
+\resizebox{\linewidth}{!}{%
+\tikz[font=\footnotesize,node distance=0.5cm,
+  stg/.style={box=blue,text width=1.9cm,minimum height=1.1cm}]{%
+\node[ext,inner sep=2pt] (push) {Git\\push};
+\node[stg,right=0.45cm of push] (co) {1 Checkout};
+\node[stg,right=0.45cm of co] (ut) {2 Unit tests\\Jest, 366};
+\node[stg,right=0.45cm of ut] (sa) {3 SonarQube analysis};
+\node[decision,right=0.45cm of sa,] (qg) {4 Quality\\gate OK?};
+\node[stg,below=1.7cm of push] (bi) {5 Build 14 images};
+\node[decision,right=0.45cm of bi,] (tv) {6 Trivy\\scan OK?};
+\node[stg,right=0.45cm of tv] (pi) {7 Push images\\tag = build no.};
+\node[stg,right=0.45cm of pi] (dp) {8 Deploy over SSH};
+\node[decision,right=0.45cm of dp,] (hc) {9 Healthy\\in 180 s?};
+\node[box=green,below=1.6cm of hc,text width=2.2cm] (ok) {Chat: success\\site updated};
+\node[box=red,below=1.6cm of pi,text width=3.4cm] (fail) {Build fails, Chat alert;\\previous version keeps running};
+\node[box=purple,below=1.6cm of bi,text width=3.4cm,xshift=-0.3cm] (rb) {\textbf{Rollback job}\\validate tag $\to$ pull $\to$ up\\$\to$ wait-healthy};
+\draw[arr] (push) -- (co);
+\draw[arr] (co) -- (ut);
+\draw[arr] (ut) -- (sa);
+\draw[arr] (sa) -- (qg);
+\draw[arr] (qg.south) -- ++(0,-0.5) -| node[lbl,pos=0.2,above]{yes} (bi.north);
+\draw[arr] (bi) -- (tv);
+\draw[arr] (tv) -- node[lbl,above]{yes} (pi);
+\draw[arr] (pi) -- (dp);
+\draw[arr] (dp) -- (hc);
+\draw[arr] (hc) -- node[lbl,right]{yes} (ok);
+\draw[darr] (qg.north) -- ++(0,0.5) node[lbl,above]{no: build fails};
+\draw[darr] (tv.south) -- node[lbl,pos=0.3,right]{no} (fail.north west);
+\draw[darr] (hc.south west) -- node[lbl,pos=0.3,above]{no} (fail.east);
+\draw[darr] (rb.north) -- node[lbl,right]{manual: IMAGE\_TAG} (bi.south);
+}%
+}
+\caption{CI/CD pipeline stages with the SonarQube quality gate, the Trivy scan, the post-deploy health check and the rollback job.}
+\label{fig:pipeline}
+\end{figure}
+
+The stages work as follows.
+
+\begin{enumerate}[nosep]
+\item \textbf{Checkout.} The repository is cloned into the Jenkins workspace. Root-owned leftovers from earlier Terraform runs are removed first through a short-lived container, because they once made the checkout fail.
+\item \textbf{Unit tests.} The Jest suite~\cite{jest} runs in a \texttt{node:20-alpine} container started through the host Docker socket (\texttt{npm ci \&\& npm test}). It runs as the Jenkins user so that no root-owned files are left behind. A failing test stops the build. The coverage report \texttt{coverage/lcov.info} is kept for SonarQube.
+\item \textbf{SonarQube analysis.} The scanner~\cite{sonarqube} runs in its own container with a 2 GB memory limit, on the Jenkins network. Running it inside the Jenkins container exhausted the container's 2000 MB limit and restarted Jenkins, so the scanner was moved out. Now an out-of-memory failure stops only this stage.
+\item \textbf{Quality gate.} The pipeline waits up to 5 minutes for the SonarQube webhook and fails unless the gate status is \texttt{OK}. The gate is therefore blocking, not advisory.
+\item \textbf{Build images.} Fourteen images (frontend, gateway and twelve services) are built with \texttt{./services} as the build context, so that every Dockerfile can copy the shared module \texttt{service-kit.js}. Each image gets the tag \texttt{<build number>} and the tag \texttt{latest}.
+\item \textbf{Trivy image scan.} Every freshly built image is scanned by Trivy~\cite{trivy} for HIGH and CRITICAL vulnerabilities with an available fix (\texttt{--ignore-unfixed}). The scan runs before the push, so an image with a known fixable flaw never reaches the registry. Any finding fails the stage. The per-image reports are archived as build artefacts even on failure, and accepted exceptions go into \texttt{.trivyignore} with a reason and an expiry date.
+\item \textbf{Push images.} The images are pushed to Docker Hub under \texttt{docker.io/gurlx} with the credentials stored in Jenkins.
+\item \textbf{Deploy to server.} Jenkins writes the runtime settings (registry, tag, domain, e-mail, \texttt{POSTGRES\_PASSWORD}, \texttt{JWT\_SECRET}, \texttt{ADMIN\_USERNAMES}) to a file with mode 0600, copies \texttt{docker-compose.prod.yml}, the settings file and \texttt{wait-healthy.sh} to the server over SSH, then runs \texttt{docker compose pull}, \texttt{up -d --remove-orphans} and \texttt{image prune}. The secrets come from Jenkins credentials and are passed in single-quoted shell blocks, so Groovy never places them in the build log.
+\item \textbf{Health check.} \texttt{wait-healthy.sh 180 5} polls every 5 seconds for up to 180 seconds until every container is running and, where a health check exists, healthy. It then requests \texttt{/} and \texttt{/gateway-health} through the frontend container. On timeout it prints \texttt{docker compose ps} and the last 50 log lines of each unhealthy service and exits non-zero, which fails the build.
+\item \textbf{Notification.} A success or failure message with the build link and the duration of each stage is posted to a Google Chat space. A failure of the webhook itself never fails the build.
+\end{enumerate}
+
+Rollback is a separate job, defined in \texttt{Jenkinsfile.rollback}. It takes one parameter, \texttt{IMAGE\_TAG}, which must be digits (a previous build number). It checks out the repository, tries to pull the images for that tag with a temporary environment file, and stops without changing anything if the pull fails. Only after a successful pull does it replace the \texttt{.env} file, run \texttt{docker compose up -d} and call \texttt{wait-healthy.sh} again. The previous \texttt{.env} is kept as \texttt{.env.previous}. The main pipeline does not roll back by itself: a failed health check leaves the build red and sends an alert, and an operator then decides whether to run the rollback job. This was a deliberate choice, because an automatic rollback could hide a failure that needs a human to look at it. There is also an alternative pipeline, \texttt{Jenkinsfile.ansible}, which deploys through the Ansible playbooks instead of plain SSH commands.
+
+\subsection{Deployment Design}
+\label{sec:deployment-design}
+
+The same images run in two deployment setups. Docker Compose on one server is the production system. Kubernetes is an alternative that was designed, rendered and statically validated, but whose live cluster test is still pending (Section~3.2.7.2).
+
+\subsubsection{Docker Compose production}
+
+Figure~\ref{fig:deploy-compose} shows the production layout. All containers share one user-defined bridge network, \texttt{app-net}. Service names act as DNS names, so the gateway reaches \texttt{http://order-service:3003} without any fixed address. Every container has \texttt{restart: unless-stopped}. The seven database-backed services declare \texttt{depends\_on} with \texttt{condition: service\_healthy} on PostgreSQL, whose \texttt{pg\_isready} health check runs every 5 seconds with up to 20 retries, so a service never starts against a database that cannot yet answer.
+
+\begin{figure}[htbp]
+\centering
+\linespread{1}\selectfont
+\resizebox{\linewidth}{!}{%
+\tikz[font=\footnotesize]{%
+\node[ext] (net) at (0,6.3) {Internet\\ports 80, 443};
+\node[box=green,text width=3.0cm] (ngx) at (0,4.3) {nginx-proxy\\(docker.sock read-only)};
+\node[box=green,text width=3.0cm] (acme) at (0,2.2) {acme-companion\\(Let's Encrypt)};
+\node[box=green,text width=3.0cm] (fe) at (5.4,4.3) {frontend\\expose 8080};
+\node[box=blue,text width=3.0cm] (gw) at (5.4,2.4) {api-gateway\\expose 8080};
+\node[box=orange,text width=3.4cm] (svc) at (10.8,3.6) {12 backend services\\(ports 3001--3012)\\image from registry};
+\node[store,text width=3.4cm] (pg) at (10.8,0.6) {postgres:16-alpine\\health check\\no published port};
+\node[store,text width=2.6cm] (v1) at (15.6,0.6) {\texttt{./data/postgres}\\(host folder)};
+\node[store,text width=2.6cm] (v2) at (15.6,3.6) {\texttt{./logs}\\order, payment, auth};
+\node[store,text width=2.6cm] (v3) at (0,0) {volumes: certs,\\vhost, html, acme};
+\begin{scope}[on background layer]
+\node[zone,fit=(ngx)(acme)(fe)(gw)(svc)(pg),fill=green!3,inner sep=14pt,label={[font=\footnotesize\bfseries]above:Docker network \texttt{app-net} (one EC2 host)}] {};
+\end{scope}
+\draw[arr] (net) -- (ngx);
+\draw[arr] (ngx) -- (fe);
+\draw[arr] (fe) -- (gw);
+\draw[arr] (gw) -- (svc);
+\draw[arr] (svc) -- (pg);
+\draw[arr] (pg) -- (v1);
+\draw[arr] (svc.east) -- (v2.west);
+\draw[darr] (acme) -- (ngx);
+\draw[darr] (acme) -- (v3);
+}%
+}
+\caption{Docker Compose production deployment on the deploy server.}
+\label{fig:deploy-compose}
+\end{figure}
+
+Three features of this layout deserve comment. First, TLS needs no hand-written nginx configuration: \texttt{nginx-proxy} watches the Docker socket (mounted read-only) and creates a virtual host for every container that carries a \texttt{VIRTUAL\_HOST} variable, and \texttt{acme-companion} requests and renews the certificate for \texttt{LETSENCRYPT\_HOST}. Second, the database files are on the host at \texttt{./data/postgres}, so they survive \texttt{docker compose down} and image updates. Third, the order, payment and auth services write their JSON audit logs (\texttt{orders.log}, \texttt{payments.log}, \texttt{auth.log}) to \texttt{./logs}, where Promtail can read them. The CI server has its own Compose file in \texttt{ci/docker-compose.yml}, with fixed memory limits: Jenkins 2000 MB, SonarQube 2000 MB, the SonarQube database 200 MB, and the nginx reverse proxy and Certbot 100 MB each. These limits make an out-of-memory failure kill one container, which restarts alone, instead of letting the kernel pick a victim on the 3.7 GB host.
+
+\subsubsection{Kubernetes alternative}
+
+Figure~\ref{fig:deploy-k8s} shows the Kubernetes design~\cite{kubernetes,burns2022}. It is written as a Kustomize base with a \texttt{local} overlay for kind~\cite{kind} and a \texttt{production} overlay~\cite{kustomize}. The rendered production overlay contains one Namespace, one ConfigMap, 14 Deployments, one StatefulSet, 16 Services, three HorizontalPodAutoscalers, four PodDisruptionBudgets, one Ingress and 16 NetworkPolicies. All of it validates against the Kubernetes schema with kubeconform (114 of 114 resources valid)~\cite{kubeconform}.
+
+\begin{figure}[htbp]
+\centering
+\linespread{1}\selectfont
+\resizebox{\linewidth}{!}{%
+\tikz[font=\footnotesize]{%
+\node[ext] (user) at (0,7.2) {Browser};
+\node[box=green,text width=3.0cm] (ing) at (0,5.4) {Ingress (nginx class)\\\texttt{learning.\allowbreak run.place}};
+\node[box=green,text width=3.0cm] (fe) at (4.4,5.4) {Service + Deployment\\frontend (PDB)};
+\node[box=blue,text width=3.4cm] (gw) at (8.8,5.4) {Service + Deployment\\api-gateway\\HPA 2--5, PDB};
+\node[box=orange,text width=3.4cm] (ps) at (8.8,3.2) {product-service,\\order-service\\HPA 2--5 at 70\% CPU, PDB};
+\node[box=orange,text width=3.4cm] (ot) at (13.2,5.4) {10 other services\\(1 replica each)\\Service + Deployment};
+\node[store,text width=3.6cm] (sts) at (8.8,0.9) {StatefulSet postgres\\Service + headless Service\\PVC 1 Gi};
+\node[store,text width=2.9cm] (cm) at (0,2.8) {ConfigMap\\\texttt{app-config}\\(service URLs)};
+\node[store,text width=2.9cm] (sec) at (0,0.7) {Secret\\\texttt{app-secrets}\\(DB password, JWT key)};
+\node[box=red,text width=3.6cm] (np) at (13.2,2.4) {NetworkPolicies:\\default-deny ingress\\+ 15 allow rules};
+\begin{scope}[on background layer]
+\node[zone,fit=(fe)(gw)(ps)(ot)(sts)(cm)(sec)(np),fill=green!3,inner sep=12pt,label={[font=\footnotesize\bfseries]above:Namespace \texttt{microservices}}] {};
+\end{scope}
+\draw[arr] (user) -- (ing);
+\draw[arr] (ing) -- node[lbl,above]{:8080} (fe);
+\draw[arr] (fe) -- node[lbl,above]{/api} (gw);
+\draw[arr] (gw) -- (ps);
+\draw[arr] (gw) -- (ot);
+\draw[arr] (ps) -- (sts);
+\draw[darr] (cm) -- (gw);
+\draw[darr] (sec) -- (sts);
+\draw[darr] (np) -- (ot);
+}%
+}
+\caption{Kubernetes deployment design (Kustomize base, namespace \texttt{microservices}).}
+\label{fig:deploy-k8s}
+\end{figure}
+
+The main design choices are these.
+\begin{itemize}[nosep]
+\item \textbf{Deployments and Services.} Each of the 14 images has a Deployment and a ClusterIP Service. Deployments use a rolling update with \texttt{maxUnavailable: 0} and \texttt{maxSurge: 1}, so a new pod must be ready before an old one is removed. Pods run as a non-root user with the default seccomp profile, and carry the \texttt{prometheus.io/scrape} annotations for the \texttt{/metrics} path.
+\item \textbf{PostgreSQL.} A StatefulSet with one replica, a 1 Gi PersistentVolumeClaim, a read-only root file system, user 70, all capabilities dropped, and a headless and a normal Service.
+\item \textbf{Autoscaling.} HorizontalPodAutoscalers scale \texttt{api-gateway}, \texttt{product-service} and \texttt{order-service} between 2 and 5 pods at 70\% average CPU utilisation. The \texttt{local} overlay lowers the minimum to 1 for a small kind cluster. This is possible only because sessions are stateless JWTs.
+\item \textbf{Availability.} PodDisruptionBudgets with \texttt{minAvailable: 1} protect the frontend, the gateway, and the product and order services during node drains.
+\item \textbf{Network isolation.} A policy denies all ingress traffic by default. Further policies allow the ingress controller to reach only the frontend, the frontend to reach the gateway, the gateway to reach each service, and the services to reach only the targets they need (for example \svc{order-service} to cart, inventory and payment). Only the seven database-backed services may connect to PostgreSQL. The \texttt{monitoring} namespace may scrape every service.
+\item \textbf{Configuration.} The ConfigMap \texttt{app-config} holds the twelve service URLs, the domain and the log directory. The Secret \texttt{app-secrets} holds \texttt{POSTGRES\_PASSWORD} and \texttt{JWT\_SECRET}. It is created by the operator with \texttt{kubectl create secret}; only a \texttt{secret.example.yaml} is in the repository.
+\end{itemize}
+
+Compose and Kubernetes differ in scope. Compose suits one small server and starts in seconds. Kubernetes adds scaling, self-healing and policy at the price of a cluster to operate. The kind test on the development machine could not start because the node container failed with a ``Too many open files'' error (the host limit \texttt{fs.inotify.max\_user\_instances} was 128), so pod readiness, the smoke test and the autoscaler behaviour have not been observed. The repository records the commands for a machine where kind works; Chapter~5 compares both setups using only the evidence that exists.
+
+\subsection{Observability Design}
+\label{sec:observability-design}
+
+The observability stack follows the three signals of metrics, logs and alerts. Figure~\ref{fig:observability} shows how they flow.
+
+\begin{figure}[htbp]
+\centering
+\linespread{1}\selectfont
+\resizebox{\linewidth}{!}{%
+\tikz[font=\footnotesize]{%
+\node[box=orange,text width=3.0cm] (svc) at (0,5.0) {13 services\\\texttt{GET /metrics}\\(gateway + 12)};
+\node[box=orange,text width=3.0cm] (host) at (0,2.8) {node-exporter\\(host CPU, memory, disk)};
+\node[box=orange,text width=3.0cm] (cad) at (0,0.8) {cAdvisor\\(per-container usage)};
+\node[box=orange,text width=3.0cm] (cl) at (0,-1.4) {container stdout\\+ \texttt{./logs/*.log}};
+\node[box=purple,text width=3.0cm] (prom) at (5.2,3.0) {Prometheus\\scrape every 15 s\\rules: \texttt{alerts.yml}};
+\node[box=purple,text width=3.0cm] (pt) at (5.2,-1.4) {Promtail\\(Docker discovery,\\file tail)};
+\node[box=purple,text width=3.0cm] (loki) at (9.0,-1.4) {Loki\\(log store)};
+\node[box=green,text width=3.2cm] (gr) at (12.6,1.4) {Grafana (developer PC)\\6 dashboards\\alert rules};
+\node[ext,text width=3.0cm] (chat) at (12.6,-1.6) {Google Chat\\(alert notification)};
+\draw[darr] (prom) -- node[lbl,above,pos=0.4]{scrape} (svc);
+\draw[darr] (prom) -- (host);
+\draw[darr] (prom) -- (cad);
+\draw[darr] (pt) -- node[lbl,below,pos=0.5]{read} (cl);
+\draw[arr] (pt) -- node[lbl,above]{push} (loki);
+\draw[arr] (prom) -- node[lbl,above,pos=0.6]{PromQL :9090} (gr);
+\draw[arr] (loki) -- node[lbl,above,pos=0.5]{LogQL :3100} (gr);
+\draw[arr] (gr) -- node[lbl,right]{webhook} (chat);
+}%
+}
+\caption{Observability design: metrics, logs and alerts.}
+\label{fig:observability}
+\end{figure}
+
+\textbf{Metrics.} Every Node.js service (and the gateway) uses \texttt{addMetrics()} from the shared module. It records a request counter (\texttt{http\_requests\_total}) and a latency histogram (\texttt{http\_request\_duration\_seconds}, ten buckets from 5 ms to 5 s) per method, route and status, plus process uptime and heap size, and serves them on \texttt{GET /metrics} in the Prometheus text format~\cite{prometheus}. The module has no dependency on a metrics library. The route label is the Express route pattern (for example \texttt{/orders/:id}) rather than the real URL, and the gateway uses the matched API prefix, so the number of label values stays small. Prometheus scrapes the thirteen targets every 15 seconds, together with node-exporter and cAdvisor. Because the gateway blocks \texttt{/metrics}, the endpoints are reachable only inside the Docker network.
+
+\textbf{Logs.} Promtail~\cite{loki} discovers every container through the Docker socket and also tails the JSON audit files in \texttt{./logs}. It pushes both to Loki. This means one query language covers both ordinary container output and business events such as a checkout or a failed login.
+
+\textbf{Alerts.} Prometheus evaluates three rules: \texttt{ServiceDown} (a scrape target down for 1 minute, critical), \texttt{HighErrorRate} (more than 5\% of requests with a 5xx status over 5 minutes, warning) and \texttt{HighLatencyP95} (95th percentile above 0.5 s for 5 minutes, warning). Grafana~\cite{grafana} provisions its own alert rules and a Google Chat contact point whose webhook URL comes from an environment variable. Alerts are grouped by name and service, and repeated every 4 hours until resolved. Grafana is provisioned from files with six dashboards for this project (services, traffic, containers, host, logs and an application overview), so a new machine shows the same views as soon as it starts.
+
+%======================================================================
+
+\section{System Design Using Structured Tools}
+\label{sec:structured-tools}
+
+This section presents the same system with the structured notations commonly used in software engineering. The diagrams were first drawn for the midterm report and have been updated here for the PostgreSQL database, the authentication and payment services, the quality gate and the Kubernetes alternative, which the midterm version did not yet include.
+
+\subsection{Data Flow Diagram, Level 0}
+\label{sec:dfd0}
+
+The context diagram (Fig.~\ref{fig:dfd0}) shows the platform as one process and the people and systems that exchange data with it. Customers browse, register, sign in, fill a cart and pay. Administrators manage accounts. The developer supplies source code and receives build results and alerts. The payment card network is represented by the platform's own test-mode payment service, so there is no real external payment system.
+
+\begin{figure}[htbp]
+\centering
+\linespread{1}\selectfont
+\resizebox{0.95\linewidth}{!}{%
+\tikz[font=\footnotesize]{%
+\node[proc,minimum size=3.2cm,font=\footnotesize] (sys) at (0,0) {\textbf{0}\\Microservices\\shop platform};
+\node[ext] (cus) at (-7.2,0) {Customer};
+\node[ext] (adm) at (7.2,0) {Administrator};
+\node[ext] (dev) at (0,4.0) {Developer / operator};
+\node[ext] (reg) at (0,-4.0) {Docker Hub registry};
+\draw[arr] ([yshift=0.3cm]cus.east) -- node[lbl,above]{credentials, cart, card} ([yshift=0.3cm]sys.west);
+\draw[arr] ([yshift=-0.3cm]sys.west) -- node[lbl,below]{catalogue, receipt, orders} ([yshift=-0.3cm]cus.east);
+\draw[arr] ([yshift=0.3cm]adm.west) -- node[lbl,above]{account list, statistics} ([yshift=0.3cm]sys.east);
+\draw[arr] ([yshift=-0.3cm]sys.east) -- node[lbl,below]{role changes, deletions} ([yshift=-0.3cm]adm.west);
+\draw[arr] ([xshift=-0.4cm]dev.south) -- node[lbl,left]{source code, config} ([xshift=-0.4cm]sys.north);
+\draw[arr] ([xshift=0.4cm]sys.north) -- node[lbl,right]{build status, alerts} ([xshift=0.4cm]dev.south);
+\draw[arr] ([xshift=-0.4cm]sys.south) -- node[lbl,left]{images} ([xshift=-0.4cm]reg.north);
+\draw[arr] ([xshift=0.4cm]reg.north) -- node[lbl,right]{pull images} ([xshift=0.4cm]sys.south);
+}}
+\caption{Data flow diagram, level 0 (context diagram).}
+\label{fig:dfd0}
+\end{figure}
+
+\subsection{Data Flow Diagram, Level 1}
+\label{sec:dfd1}
+
+Level 1 (Fig.~\ref{fig:dfd1}) splits the platform into five processes and six data stores. The processes correspond to the identity group (1.0), the catalogue (2.0), the cart (3.0), the checkout (4.0) and the administration and statistics (5.0). The data stores are the PostgreSQL schemas.
+
+\begin{figure}[htbp]
+\centering
+\linespread{1}\selectfont
+\resizebox{\linewidth}{!}{%
+\tikz[font=\footnotesize]{%
+\node[ext] (cus) at (0,4.5) {Customer};
+\node[ext] (adm) at (13.5,3.4) {Administrator};
+\node[proc] (p1) at (3.8,7.2) {1.0\\Authen-\\ticate};
+\node[proc] (p2) at (3.8,4.5) {2.0\\Browse\\catalogue};
+\node[proc] (p3) at (3.8,1.8) {3.0\\Manage\\cart};
+\node[proc] (p4) at (3.8,-1.2) {4.0\\Checkout\\and pay};
+\node[proc] (p5) at (13.5,0.6) {5.0\\Administer\\and report};
+\node[store,text width=2.4cm] (d1) at (8.8,7.2) {D1 accounts\\\texttt{auth\_svc}};
+\node[store,text width=2.4cm] (d2) at (8.8,4.5) {D2 products\\\texttt{product\_svc}};
+\node[store,text width=2.4cm] (d3) at (8.8,1.8) {D3 cart\\\texttt{cart\_svc}};
+\node[store,text width=2.4cm] (d5) at (4.0,-4.3) {D5 inventory\\\texttt{inventory\_svc}};
+\node[store,text width=2.4cm] (d6) at (0.0,-4.3) {D6 payments\\\texttt{payment\_svc}};
+\node[store,text width=2.4cm] (d4) at (10.5,-3.3) {D4 orders\\\texttt{order\_svc}};
+\draw[arr] (cus) -- node[lbl,above,sloped]{login} (p1);
+\draw[arr] (cus) -- node[lbl,above]{browse} (p2);
+\draw[arr] (cus) -- node[lbl,below,sloped]{cart} (p3);
+\draw[arr] (cus) |- node[lbl,pos=0.75,above]{card} (p4);
+\draw[arr] (p1) -- node[lbl,above]{hash, role} (d1);
+\draw[arr] (d2) -- (p2);
+\draw[arr] (p2) -- node[lbl,left]{price} (p3);
+\draw[arr] (p3) -- (d3);
+\draw[arr] (d3) -- node[lbl,above,sloped]{cart lines} (p4);
+\draw[arr] (p4) -- node[lbl,left,pos=0.6]{charge} (d6);
+\draw[arr] (p4) -- node[lbl,right,pos=0.6]{reserve} (d5);
+\draw[arr] (p4) -- node[lbl,above,sloped,pos=0.4]{order lines} (d4);
+\draw[arr] (adm) -- node[lbl,right]{manage} (p5);
+\draw[arr] (d1) -- node[lbl,above,sloped,pos=0.5]{accounts} (p5);
+\draw[arr] (d4) -- node[lbl,above,sloped]{orders} (p5);
+}}
+\caption{Data flow diagram, level 1.}
+\label{fig:dfd1}
+\end{figure}
+
+\subsection{Sequence Diagram: Login and Checkout}
+\label{sec:sequence}
+
+Figure~\ref{fig:sequence} follows one customer through sign-in and a successful checkout. Requests from the browser pass through nginx-proxy and the frontend nginx to the gateway; those two hops are left out for clarity.
+
+\begin{figure}[htbp]
+\centering
+\linespread{1}\selectfont
+\resizebox{\linewidth}{!}{%
+\tikz[font=\footnotesize]{%
+\foreach \x/\n in {0/Browser,2.5/Gateway,5.0/Auth,7.5/Order,10.0/Cart,12.5/Inventory,15.0/Payment}{
+  \node[box=blue,minimum width=1.9cm] (\n) at (\x,0) {\n};
+  \draw[life] (\x,-0.45) -- (\x,-11.8);
+}
+\node[lbl,fill=blue!8,draw] at (7.5,-0.9) {A. Login};
+\draw[msg] (0,-1.5) -- node[lbl,above]{POST /api/auth/login} (2.5,-1.5);
+\draw[msg] (2.5,-1.9) -- node[lbl,above]{forward} (5.0,-1.9);
+\draw[ret] (5.0,-2.4) -- node[lbl,above,pos=0.55]{JWT signed} (2.5,-2.4);
+\draw[ret] (2.5,-2.9) -- node[lbl,above]{200 + Set-Cookie sid} (0,-2.9);
+\node[lbl,fill=blue!8,draw] at (7.5,-3.6) {B. Checkout};
+\draw[msg] (0,-4.2) -- node[lbl,above]{POST /api/orders/checkout} (2.5,-4.2);
+\draw[msg] (2.5,-4.6) -- node[lbl,above,pos=0.5]{verify JWT, add X-User-Id} (7.5,-4.6);
+\draw[msg] (7.5,-5.1) -- node[lbl,above]{GET /cart} (10.0,-5.1);
+\draw[ret] (10.0,-5.5) -- node[lbl,above]{items, prices} (7.5,-5.5);
+\draw[msg] (7.5,-6.0) -- node[lbl,above,pos=0.55]{POST /internal/reserve} (12.5,-6.0);
+\draw[ret] (12.5,-6.4) -- node[lbl,above,pos=0.6]{ok (or 409)} (7.5,-6.4);
+\draw[msg] (7.5,-6.9) -- node[lbl,above,pos=0.55]{POST /internal/charge} (15.0,-6.9);
+\draw[ret] (15.0,-7.3) -- node[lbl,above,pos=0.6]{201 payment (or 402)} (7.5,-7.3);
+\node[draw,fill=yellow!20,font=\scriptsize,anchor=west] at (7.7,-7.85) {insert order rows (one transaction)};
+\draw[msg] (7.5,-8.7) -- node[lbl,above]{DELETE /cart} (10.0,-8.7);
+\draw[ret] (7.5,-9.4) -- node[lbl,above,pos=0.3]{201 orders, payment} (2.5,-9.4);
+\draw[ret] (2.5,-9.9) -- node[lbl,above]{receipt} (0,-9.9);
+\node[draw,fill=red!10,font=\scriptsize,anchor=west,text width=6.6cm] at (-0.3,-10.9) {On charge refused: \texttt{/internal/release}, then 402. On save failure: release, \texttt{/internal/refund}, then error.};
+}%
+}
+\caption{Sequence diagram for login and checkout (nginx hops omitted).}
+\label{fig:sequence}
+\end{figure}
+
+\subsection{Activity Diagram: Checkout with Compensation}
+\label{sec:activity}
+
+The activity diagram (Fig.~\ref{fig:activity}) shows the same checkout as a flowchart with its decisions. The right-hand column holds the error exits and the compensating actions.
+
+\begin{figure}[htbp]
+\centering
+\linespread{1}\selectfont
+\resizebox{0.72\linewidth}{!}{%
+\tikz[font=\footnotesize,node distance=0.5cm and 0.8cm]{%
+\node[st] (start) at (0,0) {Checkout request (signed in)};
+\node[box=blue,below=0.55cm of start,text width=4.0cm] (cart) {Read cart from cart-service};
+\node[decision,below=0.55cm of cart,minimum width=2.8cm] (d1) {cart\\non-empty?};
+\node[box=blue,below=0.7cm of d1,text width=4.0cm] (res) {Reserve stock\\(all items or none)};
+\node[decision,below=0.55cm of res,minimum width=2.8cm] (d2) {stock\\available?};
+\node[box=blue,below=0.7cm of d2,text width=4.0cm] (chg) {Charge card in payment-service};
+\node[decision,below=0.55cm of chg,minimum width=2.8cm] (d3) {charge\\201?};
+\node[box=blue,below=0.7cm of d3,text width=4.0cm] (sav) {Save order rows in one transaction};
+\node[decision,below=0.55cm of sav,minimum width=2.8cm] (d4) {saved?};
+\node[box=green,below=0.7cm of d4,text width=4.0cm] (fin) {Clear cart, log \texttt{paid}\\return 201 and receipt};
+\node[box=red,right=3.0cm of d1,text width=3.8cm] (e1) {400 cart is empty};
+\node[box=red,right=3.0cm of d2,text width=3.8cm] (e2) {409 out of stock\\(product named)};
+\node[box=red,right=3.0cm of d3,text width=3.8cm,yshift=0.5cm] (e3) {Release stock\\402 declined, 400 invalid card,\\502 unavailable};
+\node[box=red,right=3.0cm of d4,text width=3.8cm,yshift=0.2cm] (e4) {Release stock\\and refund payment;\\log \texttt{save\_failed}; error};
+\draw[arr] (start) -- (cart);
+\draw[arr] (cart) -- (d1);
+\draw[arr] (d1) -- node[lbl,right]{yes} (res);
+\draw[arr] (res) -- (d2);
+\draw[arr] (d2) -- node[lbl,right]{yes} (chg);
+\draw[arr] (chg) -- (d3);
+\draw[arr] (d3) -- node[lbl,right]{yes} (sav);
+\draw[arr] (sav) -- (d4);
+\draw[arr] (d4) -- node[lbl,right]{yes} (fin);
+\draw[darr] (d1) -- node[lbl,above]{no} (e1);
+\draw[darr] (d2) -- node[lbl,above]{no} (e2);
+\draw[darr] (d3) -- node[lbl,above]{no} (e3);
+\draw[darr] (d4) -- node[lbl,above]{no} (e4);
+}%
+}
+\caption{Activity diagram of the checkout saga, with the compensating actions on the right.}
+\label{fig:activity}
+\end{figure}
+
+\subsection{Component Diagram: Shared Service Module}
+\label{sec:class-diagram}
+
+All Node.js services use one shared module, \texttt{services/shared/service-kit.js}, which each Dockerfile copies next to its \texttt{server.js}. Because the code is function-oriented (Section~3.1), the diagram (Fig.~\ref{fig:class}) is a component diagram with the exported functions listed in the module box rather than a class hierarchy. The metrics registry is the only internal structure: a closure that holds the counters and histograms of one service.
+
+\begin{figure}[htbp]
+\centering
+\linespread{1}\selectfont
+\resizebox{\linewidth}{!}{%
+\tikz[font=\footnotesize]{%
+\node[draw,fill=blue!8,rectangle split,rectangle split parts=3,align=left,font=\scriptsize,inner sep=4pt,text width=6.0cm] (kit) at (0,0)
+ {\textbf{service-kit} \hfill \textit{module}
+  \nodepart{second}
+  requiredEnv(name)\\wrap(fn)\\toId(value)\\createApp(\{jsonLimit, service\})\\addMetrics(app, service)\\addHealthRoute(app, service, pool)\\addErrorHandler(app)
+  \nodepart{third}
+  start(app, options)\\startIfMain(module, app, options)\\appendLog(file, service, record)};
+\node[draw,fill=yellow!15,rectangle split,rectangle split parts=2,align=left,font=\scriptsize,inner sep=4pt,text width=6.0cm] (reg) at (0,-5.3)
+ {\textbf{createRegistry(service)}
+  \nodepart{second}
+  counters: http\_requests\_total; histograms: 10 buckets\\observe(method, route, status, seconds)\\render() $\to$ Prometheus text format 0.0.4};
+\node[box=orange,text width=5.0cm] (db) at (10.5,1.7) {\textbf{Database services}\\user, product, order, cart,\\inventory, payment, auth\\(createApp, pg Pool, migrate)};
+\node[box=orange,text width=5.0cm] (st) at (10.5,-0.9) {\textbf{Static services}\\notification, review,\\shipping, search\\(addMetrics, startIfMain)};
+\node[box=blue,text width=5.0cm] (gw) at (10.5,-3.0) {\textbf{api-gateway}\\requiredEnv, addMetrics, startIfMain};
+\node[box=blue,text width=5.0cm] (an) at (10.5,-4.9) {\textbf{analytics-service}\\createApp, requiredEnv, addHealthRoute};
+\draw[arr] (kit.south) -- node[lbl,right]{creates one per service} (reg.north);
+\draw[darr] (db.west) -- node[lbl,above,pos=0.4]{uses} (kit.east |- db.west);
+\draw[darr] (st.west) -- (kit.east |- st.west);
+\draw[darr] (gw.west) -- (kit.south east |- gw.west) -- (kit.south east);
+\draw[darr] (an.west) -- (kit.south east |- an.west) -- (kit.south east);
+}}
+\caption{Component diagram of the shared module \texttt{service-kit.js} and the services that use it.}
+\label{fig:class}
+\end{figure}
+
+The module has four roles. \texttt{requiredEnv} gives fail-fast configuration. \texttt{createApp}, \texttt{addMetrics}, \texttt{addHealthRoute} and \texttt{addErrorHandler} give every service the same JSON parsing (10 kB limit), metrics, \texttt{/health} route (which runs \texttt{SELECT 1} when a database pool is passed) and error responses (400 for invalid JSON, 413 for a large body, 500 otherwise). \texttt{start} and \texttt{startIfMain} run the migration before listening and close the server and the pool on \texttt{SIGTERM}, which makes rolling updates and container stops clean. \texttt{startIfMain} does not start the server when the file is loaded by a test, so the tests can import the Express app without opening a port. \texttt{appendLog} writes JSON audit lines and, by design, must never receive passwords or full card numbers.
+
+%======================================================================
+\section{User Interface Design}
+\label{sec:ui-design}
+
+The user interface is a set of static HTML, CSS and JavaScript files served by the frontend nginx. There is no client-side framework and no build step, so the image is small and a change is a plain file edit. The pages call the API with \texttt{fetch}, and the session cookie is attached automatically by the browser. Table~\ref{tab:ui-pages} lists the pages. Screenshots of each page are in Chapter~5.
+
+\begin{table}[htbp]
+\centering
+\caption{User interface pages.}
+\label{tab:ui-pages}
+\small
+\begin{tabularx}{\linewidth}{@{}l l l X@{}}
+\toprule
+\textbf{Page} & \textbf{Route} & \textbf{Access} & \textbf{Purpose}\\
+\midrule
+Landing dashboard & \texttt{/} & public & Architecture overview, live service status lights, statistics from analytics-service, API console, links to the other pages\\
+Login & \texttt{/login} & public & Sign in with username or e-mail; honours \texttt{?next=}\\
+Register & \texttt{/register} & public & Create an account (username, e-mail, optional full name, password)\\
+Shop & \texttt{/shop} & public to browse; sign-in to buy & Product grid with categories, cart panel, card payment dialog, order receipt\\
+Account & \texttt{/account} & signed in & Profile, order history and payments (marked test mode)\\
+Admin & \texttt{/admin} & signed in, admin role & List, search, change role and delete accounts, with a confirmation dialog\\
+Docs & \texttt{/docs} & signed in & Project documentation page\\
+Swagger UI & \texttt{/api-docs} & signed in & Interactive OpenAPI description of the gateway~\cite{openapi}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Navigation.} Figure~\ref{fig:ui-nav} shows how a visitor moves between the pages. The landing page is the hub. A visitor who opens a protected page without a session is redirected by nginx to \texttt{/login?next=...}, and after signing in is taken back to the page requested. The admin page is protected twice: nginx needs a session, the page checks for the admin role and shows an ``Admins only'' message otherwise, and the API enforces the role again on every call.
+
+\begin{figure}[htbp]
+\centering
+\linespread{1}\selectfont
+\resizebox{\linewidth}{!}{%
+\tikz[font=\footnotesize]{%
+\node[st,text width=2.4cm] (land) at (6.0,3.4) {Landing\\dashboard\\\texttt{/}};
+\node[st,text width=2.0cm] (login) at (0,3.4) {Login\\\texttt{/login}};
+\node[st,text width=2.0cm] (reg) at (0,0.6) {Register\\\texttt{/register}};
+\node[st,text width=2.0cm] (shop) at (6.0,0.4) {Shop\\\texttt{/shop}};
+\node[box=blue,text width=2.2cm] (cart) at (10.0,0.4) {Cart and\\card dialog};
+\node[box=blue,text width=2.0cm] (rec) at (13.6,0.4) {Receipt};
+\node[st,text width=2.0cm] (acc) at (13.6,3.4) {Account\\\texttt{/account}};
+\node[st,text width=2.0cm] (adm) at (10.0,6.2) {Admin\\\texttt{/admin}};
+\node[st,text width=2.0cm] (docs) at (6.0,6.2) {Docs\\\texttt{/docs}};
+\node[st,text width=2.0cm] (sw) at (2.4,6.2) {Swagger\\\texttt{/api-docs}};
+\draw[arr] (land) -- (login);
+\draw[arr] (login) -- (reg);
+\draw[arr] (land) -- (shop);
+\draw[arr] (shop) -- (cart);
+\draw[arr] (cart) -- node[lbl,above]{pay} (rec);
+\draw[arr] (rec) -- (acc);
+\draw[arr] (land) -- (acc);
+\draw[arr] (land) -- (adm);
+\draw[arr] (land) -- (docs);
+\draw[arr] (docs) -- (sw);
+\draw[darr] (login.north) -- ++(0,1.0) -| node[lbl,pos=0.2,above]{no session: 302 \texttt{/login?next=}} (sw.south west);
+}%
+}
+\caption{Navigation flow between the pages. Protected pages redirect to the login page when there is no session.}
+\label{fig:ui-nav}
+\end{figure}
+
+\textbf{Design principles.}
+\begin{itemize}[nosep]
+\item \textbf{Dark and light themes.} The dark theme is the default. A toggle in the header switches to the light theme and stores the choice in the browser (\texttt{localStorage}). A small script in the page header applies the stored theme before the page is painted, so there is no flash of the wrong colours.
+\item \textbf{Accessibility.} Landmarks and \texttt{aria-label} attributes name the navigation, the form fields and the icon-only controls. The theme toggle exposes \texttt{aria-pressed}. Toast messages are in an \texttt{aria-live="polite"} region so that screen readers announce them. The architecture graphic carries a text alternative that describes the whole pipeline.
+\item \textbf{Consistency.} All pages share one stylesheet, one header with the brand and navigation, and the same dialogs for confirmation and payment.
+\item \textbf{Honest feedback.} Errors from the API are shown in plain words (for example ``this username is already registered'' or ``card declined''). The payment page and the account page carry a \emph{TEST MODE} badge, so nobody mistakes the fake gateway for a real one.
+\item \textbf{No stale pages.} The frontend sends \texttt{Cache-Control: no-cache}, so browsers revalidate on each load (a cheap 304 when nothing changed) and never show an old stylesheet beside a new script after a deployment.
+\item \textbf{Least exposure.} The interface never receives the password hash or any card data beyond the brand and the last four digits.
+\end{itemize}
+
+%======================================================================
+\section{Database Design}
+\label{sec:db-design}
+
+Section~3.1 explained the choice of one PostgreSQL 16 server~\cite{postgres} with one schema per service. This section gives the logical model. Figure~\ref{fig:er} shows the seven tables. A dashed line is a logical reference: the column holds the key of a row in another schema, but the database does not enforce it, because a foreign key across schemas would couple the services. Services check such references through their API instead (for example the cart reads prices from \svc{product-service}).
+
+\begin{figure}[htbp]
+\centering
+\linespread{1}\selectfont
+\resizebox{\linewidth}{!}{%
+\tikz[font=\footnotesize]{%
+\node[ent,text width=4.4cm] (acc) at (0,7.0) {\textbf{auth\_svc.accounts}
+ \nodepart{second}\underline{id} SERIAL PK\\user\_id INT (ref)\\username VARCHAR(30) UNIQUE\\full\_name VARCHAR(60)\\email VARCHAR(254) UNIQUE\\role VARCHAR(20)\\password\_hash VARCHAR(100)\\created\_at, last\_login\_at};
+\node[ent,text width=4.0cm] (usr) at (6.4,7.0) {\textbf{user\_svc.users}
+ \nodepart{second}\underline{id} SERIAL PK\\name VARCHAR(100)\\created\_at TIMESTAMPTZ};
+\node[ent,text width=4.4cm] (prd) at (12.8,7.0) {\textbf{product\_svc.products}
+ \nodepart{second}\underline{id} SERIAL PK\\name VARCHAR(100) UNIQUE\\price NUMERIC(10,2)\\category, description, icon};
+\node[ent,text width=4.4cm] (crt) at (6.4,3.0) {\textbf{cart\_svc.cart\_items}
+ \nodepart{second}\underline{user\_id} INT PK (ref)\\\underline{product\_id} INT PK (ref)\\quantity INT\\added\_at TIMESTAMPTZ};
+\node[ent,text width=4.4cm] (ord) at (0,1.0) {\textbf{order\_svc.orders}
+ \nodepart{second}\underline{id} SERIAL PK\\user\_id INT (ref)\\product VARCHAR(100)\\quantity INT\\unit\_price NUMERIC(10,2)\\status VARCHAR(20)\\checkout\_ref VARCHAR(36)\\payment\_id INT (ref)\\created\_at TIMESTAMPTZ};
+\node[ent,text width=4.4cm] (inv) at (12.8,1.2) {\textbf{inventory\_svc.inventory}
+ \nodepart{second}\underline{id} SERIAL PK\\product VARCHAR(100) UNIQUE\\stock INT};
+\node[ent,text width=4.6cm] (pay) at (7.0,-3.2) {\textbf{payment\_svc.payments}
+ \nodepart{second}\underline{id} SERIAL PK\\user\_id INT (ref)\\checkout\_ref VARCHAR(36)\\amount NUMERIC(10,2)\\currency, status, card\_brand\\card\_last4, exp\_month, exp\_year\\cardholder, failure\_code\\created\_at, refunded\_at};
+\draw[darr] (acc.east) -- node[lbl,above]{user\_id} (usr.west);
+\draw[darr] (crt.north) -- node[lbl,right]{user\_id} (usr.south);
+\draw[darr] (crt.east) -- node[lbl,above,sloped]{product\_id} (prd.south west);
+\draw[darr] (ord.east) -- (3.5,1.0) |- node[lbl,pos=0.2,left]{user\_id} (usr.south west);
+\draw[darr] (inv.north) -- node[lbl,right]{product (name)} (prd.south |- inv.north |- prd.south);
+\draw[darr] (ord.south east) -- node[lbl,left]{payment\_id} (pay.west);
+}}
+\caption{Entity-relationship diagram of the seven tables. Dashed arrows are logical references across schemas; \texttt{payments.user\_id} also refers to \texttt{users.id}.}
+\label{fig:er}
+\end{figure}
+
+\subsection{Account table}
+
+Table~\ref{tab:db-users} gives the columns of the account table in \texttt{auth\_svc}. This is the most sensitive table: it holds the bcrypt hash and the role. It is separate from \texttt{user\_svc.users}, which holds only the public profile (id, name, creation time) used by orders and analytics.
+
+\begin{table}[htbp]
+\centering
+\caption{Database Table: User Details (\texttt{auth\_svc.accounts}).}
+\label{tab:db-users}
+\small
+\begin{tabularx}{\linewidth}{@{}l l l X@{}}
+\toprule
+\textbf{Column} & \textbf{Type} & \textbf{Constraint} & \textbf{Description}\\
+\midrule
+\texttt{id} & SERIAL & primary key & Account number, copied into the JWT as \texttt{sub}\\
+\texttt{user\_id} & INT & nullable, logical reference & Profile in \texttt{user\_svc.users}; \texttt{null} if profile creation failed\\
+\texttt{username} & VARCHAR(30) & NOT NULL, UNIQUE & Lower-case login name, 3 to 30 characters\\
+\texttt{full\_name} & VARCHAR(60) & nullable & Display name\\
+\texttt{email} & VARCHAR(254) & NOT NULL, UNIQUE & E-mail address, also accepted at login\\
+\texttt{role} & VARCHAR(20) & NOT NULL, default \texttt{customer} & \texttt{customer} or \texttt{admin}\\
+\texttt{password\_hash} & VARCHAR(100) & NOT NULL & bcrypt hash (cost 10); the plain password is never stored\\
+\texttt{created\_at} & TIMESTAMPTZ & NOT NULL, default \texttt{now()} & Registration time\\
+\texttt{last\_login\_at} & TIMESTAMPTZ & nullable & Time of the latest sign-in\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Schemas and tables}
+
+Table~\ref{tab:db-tables} lists every schema and table. Each service runs \texttt{CREATE SCHEMA IF NOT EXISTS} and \texttt{CREATE TABLE IF NOT EXISTS} when it starts, followed by \texttt{ALTER TABLE ... ADD COLUMN IF NOT EXISTS} for columns that were added later (for example \texttt{role} and \texttt{full\_name} in accounts, and \texttt{unit\_price}, \texttt{checkout\_ref} and \texttt{payment\_id} in orders). Existing production data is therefore upgraded in place by an ordinary deployment, with no separate migration tool. The file \texttt{db/init/01-schema.sql} creates the same structure for a first start of the local Compose file. Constraints in the database (\texttt{CHECK (price >= 0)}, \texttt{CHECK (quantity > 0)}, \texttt{CHECK (stock >= 0)}, unique names) are a second line of defence behind the validation in the services.
+
+\begin{table}[htbp]
+\centering
+\caption{Schemas and tables in the PostgreSQL database \texttt{appdb}.}
+\label{tab:db-tables}
+\small
+\begin{tabularx}{\linewidth}{@{}l l X l@{}}
+\toprule
+\textbf{Schema} & \textbf{Table} & \textbf{Main columns} & \textbf{Owner}\\
+\midrule
+\texttt{user\_svc} & \texttt{users} & id, name, created\_at & user-service\\
+\texttt{product\_svc} & \texttt{products} & id, name (unique), price, category, description, icon & product-service\\
+\texttt{cart\_svc} & \texttt{cart\_items} & user\_id + product\_id (key), quantity, added\_at & cart-service\\
+\texttt{order\_svc} & \texttt{orders} & id, user\_id, product, quantity, unit\_price, status, checkout\_ref, payment\_id, created\_at (index on user\_id) & order-service\\
+\texttt{inventory\_svc} & \texttt{inventory} & id, product (unique), stock & inventory-service\\
+\texttt{payment\_svc} & \texttt{payments} & id, user\_id, checkout\_ref, amount, currency, status, card\_brand, card\_last4, exp\_month, exp\_year, cardholder, failure\_code, created\_at, refunded\_at (index on user\_id) & payment-service\\
+\texttt{auth\_svc} & \texttt{accounts} & see Table~\ref{tab:db-users} & auth-service\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The order table has one row per cart line, all rows of one checkout sharing the same \texttt{checkout\_ref} and \texttt{payment\_id}. The row stores the product name and the price paid (\texttt{unit\_price}) at the time of purchase, so later price changes do not alter past orders. The analytics service therefore computes revenue from \texttt{unit\_price}, falling back to the current list price only for older rows that have none. The payment table keeps only the brand, last four digits, expiry and cardholder name of a card.
+
+\subsection{Retention and backup}
+
+The database files are kept on the host in \texttt{./data/postgres} (next to the Compose file), not inside the container, so they survive container re-creation and image updates. The script \texttt{scripts/backup.sh} makes a consistent backup without stopping the service. It runs \texttt{pg\_dump --format=custom} inside the running container and adds the \texttt{logs} folder and a manifest with the size and SHA-256 of each file, packed as one \texttt{.tar} file. The raw data directory is deliberately not copied, because a copy of a live data directory may not restore. If an S3 bucket is configured, the archive is uploaded with server-side encryption (AES-256) and the uploaded size is compared with the local size. Local copies older than three days are deleted. An Ansible playbook installs the script and a daily cron job, a log-rotation rule and a failure alert to Google Chat. A matching \texttt{scripts/restore.sh} restores a dump. Audit logs in \texttt{./logs} are append-only JSON lines and are also shipped to Loki.
+
+%======================================================================
+\section{Methodology}
+\label{sec:methodology}
+
+The project was built incrementally, in the spirit of continuous delivery~\cite{humble2010,forsgren2018}: each step produced something that ran, and the pipeline was in place early so every later change was tested and deployed the same way.
+
+\subsection{Build sequence}
+
+\begin{enumerate}[nosep]
+\item \textbf{Application skeleton.} Several small Express services and a gateway, each with a health check and a Dockerfile, run together with Docker Compose on a laptop.
+\item \textbf{Shared module and tests.} Common code moved to \texttt{service-kit.js}. A Jest and supertest suite was written for every service and run with coverage; the suite now has 366 tests with about 99.75\% line coverage.
+\item \textbf{CI server.} Jenkins and SonarQube were set up on a separate server with memory limits, behind an nginx reverse proxy with Let's Encrypt, at \texttt{jenkins.run.place}.
+\item \textbf{Pipeline.} The Jenkinsfile grew stage by stage: build, push, SSH deploy, then unit tests, the SonarQube gate, the Trivy scan and the post-deploy health check.
+\item \textbf{Production server.} A second server was prepared (Docker, a deploy user, an SSH key for Jenkins), with \texttt{nginx-proxy} and \texttt{acme-companion} giving HTTPS for \texttt{learning.run.place}.
+\item \textbf{Persistence and features.} In-memory data was replaced by PostgreSQL schemas. Authentication, the shop, the cart, inventory, the payment service and the checkout saga were added together with the pages that use them.
+\item \textbf{Operations.} Prometheus, cAdvisor, node-exporter, Loki, Promtail and the Grafana dashboards and alerts, then backups to S3 and the Ansible playbooks.
+\item \textbf{Kubernetes alternative.} Manifests with Kustomize overlays, autoscaling, disruption budgets and network policies, validated with kubeconform.
+\item \textbf{Documentation.} The README files, the security notes and this report.
+\end{enumerate}
+
+\subsection{Branching and pull-request workflow}
+
+Work is done on short-lived feature branches created from \texttt{main}. A branch is pushed to GitHub and merged into \texttt{main} through a pull request; 41 pull requests were used during the project. The pipeline's checks (tests, quality gate, image scan) are the same for every change, so a change that fails a check is fixed before the release is deployed. The main pipeline builds and deploys the code on \texttt{main}. Rollback is by build number, not by reverting a commit, which is faster when production is affected.
+
+\subsection{From commit to production}
+
+\begin{enumerate}[nosep]
+\item The developer edits the code and runs the unit tests and the local Compose stack (frontend on \texttt{localhost:8090}).
+\item The change is committed on a feature branch and pushed; a pull request is opened and merged into \texttt{main}.
+\item The GitHub webhook starts the Jenkins pipeline, which runs the tests, the SonarQube analysis and the quality gate.
+\item Jenkins builds the 14 images and scans each with Trivy. A fixable HIGH or CRITICAL finding stops the build before anything is published.
+\item Jenkins pushes the images to Docker Hub, tagged with the build number and \texttt{latest}.
+\item Jenkins copies the Compose file and a private settings file to the deploy server over SSH, pulls the images and runs \texttt{docker compose up -d}. Compose replaces only the containers whose image changed.
+\item \texttt{wait-healthy.sh} confirms that every container is healthy and the site answers; otherwise the build fails and an alert is sent.
+\item Google Chat receives the result. Prometheus and Loki show the new containers, and the alert rules watch them. If the new release misbehaves, the rollback job redeploys an earlier build number.
+\end{enumerate}
+
+\subsection{Environments}
+
+\begin{table}[htbp]
+\centering
+\caption{Environments used by the project.}
+\label{tab:environments}
+\small
+\begin{tabularx}{\linewidth}{@{}l X X@{}}
+\toprule
+\textbf{Environment} & \textbf{How it runs} & \textbf{Purpose}\\
+\midrule
+Local development & \texttt{docker-compose.yml} builds the images from source; the frontend is on port 8090 & Day-to-day work and manual testing\\
+CI & Jenkins and SonarQube on the CI server; tests run in a \texttt{node:20-alpine} container & Tests, analysis, image build and scan\\
+Production & \texttt{docker-compose.prod.yml} on the EC2 deploy server, images pulled from Docker Hub, HTTPS at \texttt{learning.run.place} & The live system\\
+Kubernetes (local overlay) & kind cluster with the \texttt{local} Kustomize overlay and locally built images & Trial of the Kubernetes design; live test pending\\
+Kubernetes (production overlay) & Same base with two replicas for frontend and gateway & Prepared for a real cluster; not deployed\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Summary.} The design keeps each concern in one place: the gateway for identity, each service for its own data, the shared module for common behaviour, the pipeline for quality and delivery, and Prometheus, Loki and Grafana for observation. Chapter~4 describes how it was implemented and tested, and Chapter~5 reports the measured results.
