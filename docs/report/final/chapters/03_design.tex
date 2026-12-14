@@ -286,7 +286,7 @@ Rollback is a separate job, defined in \texttt{Jenkinsfile.rollback}. It takes o
 \subsection{Deployment Design}
 \label{sec:deployment-design}
 
-The same images run in two deployment setups. Docker Compose on one server is the production system. Kubernetes is an alternative that was designed, rendered and statically validated, but whose live cluster test is still pending (Section~3.2.7.2).
+The same images run in two deployment setups. Docker Compose on one server is the production system. Kubernetes is an alternative that was designed, statically validated and then tested on a live kind cluster (Section~3.2.7.2; results in Chapter~5).
 
 \subsubsection{Docker Compose production}
 
@@ -374,7 +374,7 @@ The main design choices are these.
 \item \textbf{Configuration.} The ConfigMap \texttt{app-config} holds the twelve service URLs, the domain and the log directory. The Secret \texttt{app-secrets} holds \texttt{POSTGRES\_PASSWORD} and \texttt{JWT\_SECRET}. It is created by the operator with \texttt{kubectl create secret}; only a \texttt{secret.example.yaml} is in the repository.
 \end{itemize}
 
-Compose and Kubernetes differ in scope. Compose suits one small server and starts in seconds. Kubernetes adds scaling, self-healing and policy at the price of a cluster to operate. The kind test on the development machine could not start because the node container failed with a ``Too many open files'' error (the host limit \texttt{fs.inotify.max\_user\_instances} was 128), so pod readiness, the smoke test and the autoscaler behaviour have not been observed. The repository records the commands for a machine where kind works; Chapter~5 compares both setups using only the evidence that exists.
+Compose and Kubernetes differ in scope. Compose suits one small server and starts in seconds. Kubernetes adds scaling, self-healing and policy at the price of a cluster to operate. The design was tested on a single-node kind cluster: all pods became ready, the smoke test passed, the NetworkPolicies blocked an unlabelled pod, a rolling restart under load lost no request and the autoscalers scaled to five replicas. Chapter~5 gives the measured results and compares both setups.
 
 \subsection{Observability Design}
 \label{sec:observability-design}
@@ -825,7 +825,7 @@ Work is done on short-lived feature branches created from \texttt{main}. A branc
 Local development & \texttt{docker-compose.yml} builds the images from source; the frontend is on port 8090 & Day-to-day work and manual testing\\
 CI & Jenkins and SonarQube on the CI server; tests run in a \texttt{node:20-alpine} container & Tests, analysis, image build and scan\\
 Production & \texttt{docker-compose.prod.yml} on the EC2 deploy server, images pulled from Docker Hub, HTTPS at \texttt{learning.run.place} & The live system\\
-Kubernetes (local overlay) & kind cluster with the \texttt{local} Kustomize overlay and locally built images & Trial of the Kubernetes design; live test pending\\
+Kubernetes (local overlay) & kind cluster with the \texttt{local} Kustomize overlay and locally built images & Trial of the Kubernetes design; tested 14 Dec 2026\\
 Kubernetes (production overlay) & Same base with two replicas for frontend and gateway & Prepared for a real cluster; not deployed\\
 \bottomrule
 \end{tabularx}

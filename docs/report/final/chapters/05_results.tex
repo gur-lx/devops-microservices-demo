@@ -295,8 +295,39 @@ Figure~\ref{fig:res-sonar-mid} shows the SonarQube activity history from the mid
 
 \begin{figure}[htbp]
 \centering
-\todobox[0.3\textheight]{Console output of the Trivy stage of a green build, showing the summary table per image with 0 HIGH and 0 CRITICAL findings. Open the build in Jenkins, choose ``Console Output'' and scroll to the stage ``Trivy scan''; capture the last table lines of two or three images.}
-\caption{Trivy scan output with no fixable HIGH or CRITICAL findings (placeholder).}
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
++ echo === Trivy: docker.io/gurlx/auth-service:93 ===
++ docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+    -v trivy-cache:/root/.cache/ -v jenkins_home:/var/jenkins_home
+    aquasec/trivy:0.77.0 image --scanners vuln
+    --severity HIGH,CRITICAL --ignore-unfixed
+    --ignorefile .../.trivyignore
+    --exit-code 1 --no-progress docker.io/gurlx/auth-service:93
+INFO  Detected OS  family="alpine" version="3.23.4"
+INFO  [alpine] Detecting vulnerabilities...  os_version="3.23" pkg_num=18
+INFO  [node-pkg] Detecting vulnerabilities...
+Report Summary
++-----------------------------------------------------+----------+-----------------+
+| Target                                              |   Type   | Vulnerabilities |
++-----------------------------------------------------+----------+-----------------+
+| docker.io/gurlx/auth-service:93 (alpine 3.23.4)     |  alpine  |        0        |
+| app/node_modules/bcryptjs/package.json              | node-pkg |        0        |
+| app/node_modules/express/package.json               | node-pkg |        0        |
+| app/node_modules/jsonwebtoken/package.json          | node-pkg |        0        |
+| app/node_modules/pg/package.json                    | node-pkg |        0        |
+| ... (every other node_modules package)              | node-pkg |        0        |
+| app/package.json                                    | node-pkg |        0        |
++-----------------------------------------------------+----------+-----------------+
+Legend: '0': Clean (no security findings detected)
++ [ 0 -ne 0 ]
++ echo === Trivy: docker.io/gurlx/shipping-service:93 ===
+| docker.io/gurlx/shipping-service:93 (alpine 3.23.4) |  alpine  |        0        |
++ echo === Trivy: docker.io/gurlx/search-service:93 ===
+| docker.io/gurlx/search-service:93 (alpine 3.23.4)   |  alpine  |        0        |
++ echo === Trivy: docker.io/gurlx/analytics-service:93 ===
+| docker.io/gurlx/analytics-service:93 (alpine 3.23.4)|  alpine  |        0        |
+\end{lstlisting}
+\caption{Trivy stage of Jenkins build \#93 (console output, abridged): the auth, shipping, search and analytics images have no fixable HIGH or CRITICAL vulnerabilities in the Alpine packages or in any bundled npm package, so the stage passes (exit code 0).}
 \label{fig:res-trivy}
 \end{figure}
 
@@ -325,20 +356,71 @@ Release safety & Images are pulled and replaced; short gap per service & Rolling
 Network policy & One shared network \texttt{app-net}; only nginx publishes ports & 16 NetworkPolicies allow only the required paths\\
 Secrets and config & \texttt{.env} file written by Jenkins & ConfigMap and Secret objects (example Secret in the repository)\\
 TLS & nginx-proxy with an ACME companion (Let's Encrypt~\cite{rfc8555,letsencrypt}) & Ingress resource; certificates come from the cluster\\
-Memory cost & About 253 MiB for the application at idle (Section~\ref{sec:res-perf}) & Not measured; the control plane adds its own overhead\\
+Memory cost & About 253 MiB for the application at idle (Section~\ref{sec:res-perf}) & About 239 MiB for the 15 pods at idle on kind (sum of \texttt{kubectl top pods}); the control plane adds its own overhead\\
 Skills needed & Docker and a shell & Cluster, manifests, kubectl, a certificate manager\\
-Status here & Live at \texttt{learning.run.place} & 114 of 114 resources valid with kubeconform~\cite{kubeconform}; live cluster run pending\\
+Status here & Live at \texttt{learning.run.place} & 114 of 114 resources valid with kubeconform~\cite{kubeconform}; all checks passed on a kind cluster (Table~\ref{tab:k8s-tests})\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\textbf{Validation result.} The rendered production overlay was checked against the Kubernetes schema with kubeconform, and all 114 resources are valid. This proves that the manifests are well formed, but it does not prove that the pods start, that the probes pass or that the autoscaler reacts.
+\textbf{Static validation.} The rendered production overlay was checked against the Kubernetes schema with kubeconform, and all 114 resources are valid. This shows that the manifests are well formed, but not that the pods start, that the probes pass or that the autoscaler reacts. These were tested on a live cluster.
 
-\textbf{What is pending.} The test on a local kind cluster~\cite{kind} could not be completed. The kind node container failed with a ``Too many open files'' error because the host limit \texttt{fs.inotify.max\_user\_instances} was 128, which is too low for the other clusters already running on the same development machine. Raising the limit needs root rights on that host and was not done. The commands to run the test on another machine are in \texttt{kubernetes/README.md}. The figure below is left empty for that reason, and no claim about pod readiness, the smoke test or autoscaling is made in this report.
+\textbf{Live test on kind.} On 14 December 2026 the \texttt{local} overlay was applied to a single-node kind cluster~\cite{kind} (kind v0.33.0, Kubernetes v1.37.0, with metrics-server and ingress-nginx) on the development machine. The 14 images were built exactly as in Jenkins and loaded into the node. All 15 pods (14 Deployments and the PostgreSQL StatefulSet) were Running and Ready about 70~s after \texttt{kubectl apply}. Table~\ref{tab:k8s-tests} lists the checks; the complete console output is kept in \texttt{kubernetes/docs/kind-test-2026-12-14.log}.
+\begin{table}[htbp]
+\centering
+\caption{Kubernetes tests on the kind cluster (local overlay)}
+\label{tab:k8s-tests}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.6cm}l@{}}
+\toprule
+\textbf{Test} & \textbf{Method} & \textbf{Observed result} & \textbf{Result}\\
+\midrule
+Pods ready & \texttt{kubectl wait} until every pod is Ready & 15 of 15 pods Ready, 0 restarts & Pass\\
+Ingress & \texttt{curl http://localhost:18081/} through ingress-nginx & HTTP 200; \texttt{/gateway-health} returns \texttt{ok} & Pass\\
+Smoke test & \texttt{smoke-test.sh}: home, health, products, register, login, cart, declined and valid card & 8 of 8 checks passed (12 products, decline 402, checkout 201) & Pass\\
+NetworkPolicy & Unlabelled pod calls \texttt{api-gateway}, \texttt{product-service} and \texttt{postgres} & All three connections time out (blocked by \texttt{default-deny-ingress}) & Pass\\
+Zero-downtime rollout & ApacheBench, 10 clients for 45~s through the Ingress, while \texttt{rollout restart} of \texttt{api-gateway} and \texttt{product-service} (2 replicas each) & 14,138 requests, 0 failed, 314 req/s, p95 94~ms & Pass\\
+Rollback & \texttt{kubectl rollout undo} on \texttt{api-gateway} & Revision 2 restored as revision 3, all replicas ready & Pass\\
+Autoscaling & ApacheBench, 50 clients for 150~s on \texttt{/api/products}, starting from 1 replica & Both HPAs scaled 1\,$\to$\,4\,$\to$\,5 within 30~s; 49,175 requests, 0 failed & Pass\\
+Self-healing & Delete the \texttt{user-service} pod & Replacement pod Running and Ready within 25~s & Pass\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Figure~\ref{fig:k8s-hpa} shows the autoscaling run. As soon as the CPU use of the pods passed the 70\% target, the HorizontalPodAutoscalers raised \texttt{product-service} and then \texttt{api-gateway} from one replica to four and then to the maximum of five. The CPU values far above 100\% are relative to the small CPU request of 25 millicores per pod, not to a full core. With five replicas each, the average CPU fell, but it stayed above the target because the load generator kept 50 requests in flight, so the replica count stayed at the maximum. The \texttt{order-service} autoscaler did not change, because the test did not call that service. During the rolling restart the longest single request took 2.6~s while pods were being replaced, but no request failed, which confirms that the readiness probes and the \texttt{preStop} delay let old pods finish their requests before they are removed.
 \begin{figure}[htbp]
 \centering
-\todobox[0.28\textheight]{Output of \texttt{kubectl get pods,hpa -n microservices} on a working kind cluster (local overlay) after \texttt{kubectl apply -k kubernetes/overlays/local}: all pods Running and Ready, and the three HorizontalPodAutoscalers with their current and target CPU. Run on a machine where \texttt{sysctl fs.inotify.max\_user\_instances} is at least 512.}
-\caption{Pods and autoscalers on a Kubernetes cluster (placeholder, pending the live run).}
+\includegraphics[width=\linewidth]{k8s_hpa.png}
+\caption{Kubernetes autoscaling on kind: replicas chosen by the HorizontalPodAutoscalers (left) and average CPU utilisation relative to the request (right) for \texttt{api-gateway} and \texttt{product-service} under load.}
+\label{fig:k8s-hpa}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+$ kubectl -n microservices get hpa      # after 150 s of load (abridged)
+NAME              TARGETS         MINPODS   MAXPODS   REPLICAS
+api-gateway       cpu: 180%/70%   1         5         5
+order-service     cpu: 4%/70%     1         5         1
+product-service   cpu: 144%/70%   1         5         5
+$ kubectl -n microservices describe hpa product-service | grep Rescale
+  Normal  SuccessfulRescale  New size: 4; reason: cpu resource utilization
+                             (percentage of request) above target
+  Normal  SuccessfulRescale  New size: 5; reason: cpu resource utilization
+                             (percentage of request) above target
+$ kubectl -n microservices get deploy api-gateway product-service order-service
+NAME              READY   UP-TO-DATE   AVAILABLE
+api-gateway       5/5     5            5
+product-service   5/5     5            5
+order-service     1/1     1            1
+$ kubectl -n microservices get pods            # before the load test (abridged)
+NAME                                 READY   STATUS    RESTARTS   AGE
+analytics-service-5cd7cd6b6d-mjzlc   1/1     Running   0          2m10s
+api-gateway-6577b6464-t99zx          1/1     Running   0          2m10s
+auth-service-8584458c79-qd26m        1/1     Running   0          2m10s
+...                                  (11 more application pods, all 1/1 Running)
+postgres-0                           1/1     Running   0          2m9s
+\end{lstlisting}
+\caption{\texttt{kubectl} output from the kind cluster: autoscalers at the maximum of five replicas under load, the rescale events, and the pods before the test.}
 \label{fig:res-k8s}
 \end{figure}
 
@@ -387,4 +469,4 @@ Non-technical user 2 & -- & -- & -- & -- & \textit{[to be collected]}\\
 \end{table}
 
 \section{Summary of Results}
-The results show that the platform does what the requirements in Chapter~2 ask of it. All user-facing pages work end to end on a local copy of the stack, including registration, login with an HttpOnly session cookie, the shop, the checkout saga and the test-mode payment (Section~\ref{sec:res-snap}). Each service keeps its data in its own database schema, and no full card number is ever stored (Section~\ref{sec:res-db}). All 23 validation cases passed (Table~\ref{tab:validation}). Under load the stack answered 48,000 requests without a single failure, and the slowest endpoint was the analytics summary, which calls four other services for every request (Section~\ref{sec:res-perf}). The pipeline blocks a change on failing tests, a failed quality gate or a fixable high-severity vulnerability, and the bugs found during the work were traced to their causes and fixed (Table~\ref{tab:bugs}). Two pieces of evidence are still open: the live run of the Kubernetes setup on a kind cluster, and the user feedback in Table~\ref{tab:feedback}.
+The results show that the platform does what the requirements in Chapter~2 ask of it. All user-facing pages work end to end on a local copy of the stack, including registration, login with an HttpOnly session cookie, the shop, the checkout saga and the test-mode payment (Section~\ref{sec:res-snap}). Each service keeps its data in its own database schema, and no full card number is ever stored (Section~\ref{sec:res-db}). All 23 validation cases passed (Table~\ref{tab:validation}). Under load the stack answered 48,000 requests without a single failure, and the slowest endpoint was the analytics summary, which calls four other services for every request (Section~\ref{sec:res-perf}). The pipeline blocks a change on failing tests, a failed quality gate or a fixable high-severity vulnerability, and the bugs found during the work were traced to their causes and fixed (Table~\ref{tab:bugs}). The Kubernetes setup passed all eight checks on a live kind cluster, including a rolling restart under load without a failed request and automatic scaling to five replicas (Table~\ref{tab:k8s-tests}). The user feedback in Table~\ref{tab:feedback} is still to be collected.
