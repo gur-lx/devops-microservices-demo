@@ -1,0 +1,35 @@
+\begin{table}[htbp]
+\centering
+\scriptsize\sloppy
+\caption{Validation Test Cases (executed with HTTP requests against the local Compose stack)}
+\label{tab:validation}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{3.1cm}l@{}}
+\toprule
+ID & Test case & Input & Expected & Actual & Result \\
+\midrule
+V01 & Register with short password & POST /api/auth/register, password "abc12" & HTTP 400, password rule message & HTTP 400: password must be 8-72 characters & Pass \\
+V02 & Register with letters-only password & POST /api/auth/register, password "abcdefgh" & HTTP 400, letter-and-digit rule & HTTP 400: password must contain a letter and a digit & Pass \\
+V03 & Register a valid account & POST /api/auth/register, valid fields & HTTP 201 or 200, account returned without hash & HTTP 201, keys: ['account'], hash exposed: False & Pass \\
+V04 & Register a duplicate username & POST /api/auth/register, same username & HTTP 409 already registered & HTTP 409: this username is already registered & Pass \\
+V05 & Login with wrong password & POST /api/auth/login, wrong password & HTTP 401 invalid username/email or password & HTTP 401: invalid username/email or password & Pass \\
+V06 & Login with correct password & POST /api/auth/login, valid credentials & HTTP 200, HttpOnly sid cookie set & HTTP 200, cookie sid set: True, HttpOnly: True & Pass \\
+V07 & Session check without cookie & GET /api/auth/me, no cookie & HTTP 401 & HTTP 401: not signed in & Pass \\
+V08 & Session check with cookie & GET /api/auth/me, sid cookie & HTTP 200, own username returned & HTTP 200, username matches: True & Pass \\
+V09 & Add to cart without signing in & POST /api/cart, no cookie & HTTP 401 sign in required & HTTP 401: sign in required & Pass \\
+V10 & Add product to cart & POST /api/cart, productId 2 (Mouse), quantity 2, signed in & HTTP 201, cart holds 2 x Mouse & HTTP 201, items: [('Mouse', 2)] & Pass \\
+V11 & Add quantity above the limit & POST /api/cart, quantity 99 & HTTP 400, quantity 1-20 message & HTTP 400: productId and a quantity of 1-20 are required & Pass \\
+V12 & Checkout with declined test card & POST /api/orders/checkout, card 4000000000000002 & HTTP 402 card declined, stock released & HTTP 402: card declined (card\_declined) & Pass \\
+V13 & Checkout with valid test card & POST /api/orders/checkout, card 4242424242424242 & HTTP 201, payment succeeded, stock reduced by 2 & HTTP 201, payment status: succeeded, total 29.98, Mouse stock 85 to 83 & Pass \\
+V14 & Checkout with an empty cart & POST /api/orders/checkout after a paid checkout & HTTP 400 your cart is empty & HTTP 400: your cart is empty & Pass \\
+V15 & Checkout with more than the stock & Cart: 20 x 27-inch Monitor (stock 15), then checkout & HTTP 409 not enough stock & HTTP 409: not enough stock for 27-inch Monitor (15 left) & Pass \\
+V16 & Open /docs without signing in & GET /docs, no cookie & HTTP 302 redirect to /login & HTTP 302, Location: /login?next=/docs & Pass \\
+V17 & Internal /metrics through the gateway & GET /api/metrics and /api/auth/metrics & HTTP 404 & HTTP 404 and HTTP 404 & Pass \\
+V18 & Admin endpoint as a customer & GET /api/auth/admin/accounts, customer cookie & HTTP 403 admin only & HTTP 403: admin only & Pass \\
+V19 & SQL-injection-like search string & GET /api/search?q=';DROP TABLE users;-- & HTTP 200, empty result, services still healthy & HTTP 200, results: [], products still served: HTTP 200 & Pass \\
+V20 & SQL-injection-like login & POST /api/auth/login, login "admin' OR '1'='1" & HTTP 401, no session & HTTP 401, cookie set: False & Pass \\
+V21 & Unknown API route & GET /api/nonexistent & HTTP 404 & HTTP 404 & Pass \\
+V22 & Order history without signing in & GET /api/orders/mine, no cookie & HTTP 401 & HTTP 401 & Pass \\
+V23 & Open /docs while signed in & GET /docs, sid cookie & HTTP 200 & HTTP 200 & Pass \\
+\bottomrule
+\end{tabular}
+\end{table}

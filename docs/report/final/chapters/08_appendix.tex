@@ -187,7 +187,7 @@ Container images & \texttt{docker.io/gurlx/<service>:<tag>}\\
 
 \chapter*{Annexure III}
 \addcontentsline{toc}{chapter}{Annexure III: Weekly Progress and DSR Summary}
-Table~\ref{tab:app-dsr} summarises the work month by month. Entries for September to December come from the dates of the git commits and merged pull requests. Months without commits are left for the student to complete from the daily status reports (DSR) kept at AppSmartz.
+Table~\ref{tab:app-dsr} summarises the work month by month. June to August and November come from the daily status reports (DSR) kept at AppSmartz; September, October and December also use the dates of the git commits and merged pull requests.
 
 \begin{table}[htbp]
 \centering
@@ -196,12 +196,12 @@ Table~\ref{tab:app-dsr} summarises the work month by month. Entries for Septembe
 \toprule
 \textbf{Month} & \textbf{Work done}\\
 \midrule
-June 2026 (from 29th) & \textbf{[to complete from DSR]}\\
-July 2026 & \textbf{[to complete from DSR]}\\
-August 2026 & \textbf{[to complete from DSR]}\\
+June 2026 (from 29th) & Onboarding and self-study: Linux, Git, PM2 process management, AWS basics\\
+July 2026 & Self-study of deployment patterns: blue-green deployments, master-slave (primary-replica) storage, Redis, and the core AWS services\\
+August 2026 & PHP and Vite/React deployments on AWS EC2 with Nginx, Apache, PM2, SSL and firewall rules; GitHub Actions CI/CD; EC2 storage and RAM issues; Fail2Ban; first study of Prometheus, Loki and Grafana\\
 September 2026 & First commit and frontend dashboard; 10 further microservices and the API gateway with SSL-ready deployment; Ansible playbooks; Prometheus, Loki and Grafana; domain and Docker Hub set-up; SonarQube stages and quality gate; Jenkins reverse proxy with TLS; Google Chat notifications; Terraform EC2 demo; login portal on PostgreSQL with daily S3 backups; roles and access management; Sonar findings fixed (pull requests \#1 to \#22)\\
-October 2026 & SonarQube analysis token fix; knowledge base and security audit; frontend hardened against XSS (pull request \#23)\\
-November 2026 & \textbf{[to complete from DSR]}\\
+October 2026 & Ansible rolling deployments behind an AWS load balancer; PostgreSQL slow-query alerts; AWS ECS and ECR pipeline; knowledge base, security audit and XSS hardening (pull request \#23)\\
+November 2026 & Kubernetes learning on a local kind cluster (pods, Deployments, Services, ConfigMaps, Secrets, probes, RBAC, rolling updates); Argo CD GitOps flow; multi-container set-up and backup cron jobs for this project; midterm report\\
 December 2026 & Move to the new deploy server; Terraform stage disabled; workspace clean-up fix; blocking quality gate restored; Jest and supertest tests with coverage; shared service kit; test-mode payment gateway; admin roles and page; per-service Prometheus metrics and Grafana dashboards; Trivy scan, post-deploy health check and rollback job; backups with restore; Kubernetes (Kustomize) set-up; SonarScanner moved to its own container (pull requests \#24 to \#41)\\
 \bottomrule
 \end{tabularx}
