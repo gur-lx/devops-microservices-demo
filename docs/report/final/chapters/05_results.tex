@@ -112,12 +112,12 @@ Figure~\ref{fig:ui-live93} is taken from the production server rather than the l
 \end{figure}
 Figure~\ref{fig:ui-swagger} was captured during the midterm phase and shows the OpenAPI 3.0 description rendered by Swagger UI~\cite{openapi}. The server entry reads ``Via the API Gateway'', and every route is listed under a tag, starting with the health checks of each service. A reader can open any route and press ``Try it out'' to send a real request. The page proves that the interface is documented from a machine-readable description, so it cannot drift far from the code. Since the midterm the page has been placed behind the login, and the routes for authentication, cart, checkout and payments have been added to the description.
 
-\subsection{Pages Still to Capture}
-The Jenkins, SonarQube and Trivy screens depend on the CI server and cannot be produced from the local stack. They are placed in Section~\ref{sec:res-cicd}. The new Grafana dashboard needs the monitoring stack and is shown below, after the midterm version for comparison.
+\subsection{Monitoring Dashboards}
+The Jenkins, SonarQube and Trivy screens belong to the CI server and are shown in Section~\ref{sec:res-cicd}. Figure~\ref{fig:res-grafana} shows the monitoring of the production containers in Grafana, and Figure~\ref{fig:res-grafana-mid} shows the dashboard from the midterm phase for comparison.
 \begin{figure}[htbp]
 \centering
-\todobox[0.3\textheight]{Local Grafana, dashboard ``Microservices Demo'' (38 panels) in the light theme, time range ``Last 1 hour'' while a load test is running. Open the Grafana URL of the developer PC, folder ``DevOps'', dashboard ``Microservices Demo''. The whole page, from the stat row to the Loki log panel, must be visible. Source file: monitoring/grafana-local/provisioning/dashboards/microservices-demo.json}
-\caption{New Grafana dashboard with 38 panels (placeholder). It extends the midterm dashboard of Figure~\ref{fig:res-grafana-mid}.}
+\includegraphics[width=\linewidth]{grafana_cadvisor_final.png}
+\caption{Grafana ``Cadvisor exporter'' dashboard for the production containers over the last 6 hours: CPU usage, memory usage and cache, and received and sent network traffic for every \texttt{devops-microservices-demo-*} container and \texttt{acme-companion}, with mean and maximum per container. Data from cAdvisor, scraped by Prometheus on the deploy server.}
 \label{fig:res-grafana}
 \end{figure}
 \begin{figure}[htbp]
@@ -127,6 +127,8 @@ The Jenkins, SonarQube and Trivy screens depend on the CI server and cannot be p
 \label{fig:res-grafana-mid}
 \end{figure}
 Figure~\ref{fig:res-grafana-mid} shows the first monitoring dashboard. The top row has six single-value panels. The graphs show memory, CPU and network traffic per container and the CPU of the host by mode. The bottom panel streams container logs from Loki. The figure proves that Prometheus, cAdvisor, node-exporter, Promtail and Loki were collecting data from the deploy server and that Grafana, running on a separate machine, could read them. Application memory was 308 MiB at that time, with the authentication database already running.
+
+Figure~\ref{fig:res-grafana} shows the same kind of data for the final production stack over six hours of normal use. Each Node.js service uses about 23 to 26~MB of memory on average (for example 23.2~MB for \svc{api-gateway} and 25.3~MB for \svc{auth-service}), and the frontend nginx container about 3~MB. The mean CPU use of every container listed is below 0.3\% and its maximum below 0.6\%, and most containers receive and send under 1~kB/s; only \texttt{acme-companion} reaches about 20~kB/s. These figures agree with the idle measurements of Section~\ref{sec:res-perf} and show that the small deploy server has ample headroom for its normal load.
 
 %======================================================================
 \section{Backend Database Representation}
