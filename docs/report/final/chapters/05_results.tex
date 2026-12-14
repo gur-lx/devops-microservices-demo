@@ -95,6 +95,14 @@ Figure~\ref{fig:ui-landing} shows the upper part of the landing dashboard on the
 \end{figure}
 Figure~\ref{fig:ui-arch-dark} shows the same architecture graphic in the default dark theme, as visitors see it on the live site. Pipeline stages, the three service groups (identity, commerce, support) and the monitoring stack are drawn in one picture. It is the user-facing form of the design in Figure~\ref{fig:architecture}, and the dark colours show that both themes are complete. The light version is used in Chapter~1.
 
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{live_landing_build93.png}
+\caption{The live site \texttt{https://learning.run.place} after the deployment of build \#93, light theme, signed in as an administrator: deploy strip (build \#93, domain, 12 services) and the detailed system architecture.}
+\label{fig:ui-live93}
+\end{figure}
+Figure~\ref{fig:ui-live93} is taken from the production server rather than the local stack. The deploy strip under the header is filled in by the frontend at run time from the \texttt{/version} endpoint, so it confirms which build is live: here build \#93, the same build whose stages, quality gate and Trivy scan are shown in Section~\ref{sec:res-cicd}.
+
 \subsection{Documentation and Swagger (midterm)}
 \begin{figure}[htbp]
 \centering
@@ -273,8 +281,8 @@ Figure~\ref{fig:res-jenkins-mid} was captured during the midterm phase. The stag
 
 \begin{figure}[htbp]
 \centering
-\todobox[0.32\textheight]{Jenkins stage view of a green build on the final pipeline, showing the stages Unit tests, SonarQube Analysis, Quality Gate, Build images, Trivy scan, Push images and Deploy with their timings. Open https://jenkins.run.place/job/devops-microservices-demo/ and take the Stage View of the latest green build (for example \#91 or later); include the ``Average stage times'' line.}
-\caption{Jenkins stage view of a green build with the final stages (placeholder).}
+\includegraphics[width=\linewidth]{jenkins_stage_view_final.png}
+\caption{Jenkins stage view of the final pipeline on 11 December 2026. Builds \#92 and \#93 passed all stages (Checkout, Unit tests, SonarQube Analysis, Quality Gate, Build images, Trivy image scan, Push images, Deploy to server). Build \#91 waited 4 min 59 s in the Quality Gate stage and was aborted, because SonarQube could not deliver its webhook to Jenkins (bug B16).}
 \label{fig:res-jenkins-final}
 \end{figure}
 
@@ -288,8 +296,8 @@ Figure~\ref{fig:res-sonar-mid} shows the SonarQube activity history from the mid
 
 \begin{figure}[htbp]
 \centering
-\todobox[0.32\textheight]{SonarQube project overview for ``DevOps Microservices Demo'' with the status ``Passed'' (Community Build 26.12): 0 new issues, coverage on new code and duplications. Open https://jenkins.run.place/sonar/dashboard?id=<project key> after the latest green build.}
-\caption{SonarQube quality gate passed on the final code (placeholder).}
+\includegraphics[width=\linewidth]{sonar_overview_final.png}
+\caption{SonarQube overview of the project after build \#93 (version 93, 5.8k lines of code): quality gate \emph{Passed} with all conditions met, 99.0\% coverage, 0.8\% duplicated lines and 0 security issues.}
 \label{fig:res-sonar-final}
 \end{figure}
 
@@ -331,7 +339,7 @@ Legend: '0': Clean (no security findings detected)
 \label{fig:res-trivy}
 \end{figure}
 
-\textbf{Results.} Build \#91 completed with the SonarQube analysis stage taking 56 s after the scanner was moved to its own container with a 2 GB limit (bug B15). The quality gate result was OK with no new issues. The analysis had once failed with an out-of-memory error (B14) and once restarted Jenkins (B15). The earlier gate failures led to real fixes in the code: build \#83 reported 38 open issues (code smells in the backend, frontend scripts, HTML and CSS), and all 38 were fixed (B12). Before that, findings on the login portal (B10) and on access management (B11) had been fixed in the same way. The Trivy scan found fixable HIGH and CRITICAL vulnerabilities in all images (27 in the frontend image and 51 in each Node image). After the base-image packages were upgraded and npm was removed from the runtime images, the scan reported none (B13). These results show that the gate and the scanner change the code, as intended, and are not only a formality.
+\textbf{Results.} Figure~\ref{fig:res-jenkins-final} shows the final pipeline. In build \#91 the SonarQube analysis stage took 56~s after the scanner was moved to its own container with a 2 GB limit (bug B15), but the Quality Gate stage timed out because SonarQube 26.12 blocked its webhook to Jenkins (B16). After the Jenkins network range was added to the allowed webhook addresses, builds \#92 and \#93 passed every stage; build \#93 took about 5 minutes from checkout to a deployed and healthy stack, with 20~s for the unit tests, 34~s for the analysis and under 1~s for the gate. Figure~\ref{fig:res-sonar-final} shows the result in SonarQube: the gate passed, overall coverage is 99.0\% and duplication 0.8\%. The 10 remaining issues are older findings of the stricter ``Sonar way comprehensive'' profile; the gate only counts new issues, of which there were none. The analysis had once failed with an out-of-memory error (B14) and once restarted Jenkins (B15). The earlier gate failures led to real fixes in the code: build \#83 reported 38 open issues (code smells in the backend, frontend scripts, HTML and CSS), and all 38 were fixed (B12). Before that, findings on the login portal (B10) and on access management (B11) had been fixed in the same way. The Trivy scan found fixable HIGH and CRITICAL vulnerabilities in all images (27 in the frontend image and 51 in each Node image). After the base-image packages were upgraded and npm was removed from the runtime images, the scan reported none (B13). These results show that the gate and the scanner change the code, as intended, and are not only a formality.
 
 %======================================================================
 \section{Docker Compose versus Kubernetes}
