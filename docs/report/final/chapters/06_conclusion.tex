@@ -1,0 +1,33 @@
+\chapter{Conclusion and Future Scope}
+
+\section{Conclusion}
+The project set out to build a microservices platform together with the delivery pipeline and monitoring needed to run it, and to show that the whole chain works on real servers. Those objectives were met. Twelve backend services, an API gateway, a frontend and PostgreSQL run in production at \url{https://learning.run.place}. A Jenkins pipeline takes each commit through 366 tests (about 99.75\% line coverage), a blocking SonarQube quality gate, Trivy image scans, deployment and a post-deploy health check, with a separate rollback job. Prometheus, Loki and Grafana show what the system is doing, and a Kustomize-based Kubernetes setup exists as an alternative to Compose.
+
+The main lessons were practical. A pipeline is only useful if it is trusted, so the gates had to fail the build rather than warn. Secrets belong in the CI credential store and never on a command line. A health check after deployment catches faults that unit tests cannot. Every shortcut taken early, such as running Sonar and Jenkins on a small machine, returned later as an outage that had to be fixed.
+
+The work has limits. Production runs on a single deployment server, so a host failure means downtime; the self-healing of Kubernetes was shown only on a single-node test cluster. The CI machine has 3.7 GB of RAM, which caused SonarQube and Jenkins out-of-memory kills and webhook timeouts until the scanner was moved into its own container with a fixed heap. The payment gateway works in test mode only and no real card data is handled. The Kubernetes setup was validated statically (114 of 114 objects pass kubeconform) and tested on a single-node kind cluster, but it has not served real users, and a multi-node cluster would be needed to test node failures.
+
+\section{Future Scope}
+Table~\ref{tab:future} lists the improvements that would bring the platform closer to a production service. The effort column is an estimate for one engineer.
+
+\begin{table}[htbp]
+\centering
+\caption{Future Feature Suggestions}\label{tab:future}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.4cm}Xl@{}}
+\toprule
+\textbf{Feature} & \textbf{Benefit} & \textbf{Effort}\\
+\midrule
+Managed Kubernetes (e.g.\ EKS) with GitOps (Argo CD) & Multi-node scheduling, self-healing and deployments driven from git & High\\
+Helm chart & Parameterised releases instead of copied overlays & Medium\\
+Managed database (RDS) with read replicas & Backups, failover and read scaling without self-run PostgreSQL & Medium\\
+Message queue with saga and outbox patterns & Reliable order, payment and stock updates without synchronous calls & High\\
+Distributed tracing (OpenTelemetry, Tempo) & Follow one request across the gateway and services & Medium\\
+Canary or blue-green releases & Lower risk per release and instant switch-back & Medium\\
+Secrets in Vault or AWS Secrets Manager & Rotation and audit of secrets, no \texttt{.env} file on the server & Medium\\
+Real payment provider with tokenisation & Card data never reaches the platform, a step towards PCI-DSS compliance & High\\
+End-to-end tests with Playwright & Catches broken user journeys that API tests miss & Medium\\
+Larger or autoscaled CI agents & Removes memory failures and shortens build time & Low\\
+SLOs with alert routing & Alerts tied to user impact and sent to the on-call person & Low\\
+\bottomrule
+\end{tabularx}
+\end{table}

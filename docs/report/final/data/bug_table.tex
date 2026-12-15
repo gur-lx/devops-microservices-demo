@@ -1,0 +1,35 @@
+{\footnotesize\sloppy
+\begin{longtable}{@{}l>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{1.2cm}>{\raggedright\arraybackslash}p{1.1cm}@{}}
+\caption{Bug Tracking Report}\label{tab:bugs}\\
+\toprule
+ID & Bug / symptom & Root cause & Fix & PR / ref & Severity & Status \\
+\midrule
+\endfirsthead
+\toprule
+ID & Bug / symptom & Root cause & Fix & PR / ref & Severity & Status \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+B01 & Terraform stage ran against an empty directory & Nested quotes in \texttt{--entrypoint} \texttt{/bin/sh -c} were mangled, so the \&\&-joined commands leaked out of the single argument & Dropped the entrypoint override; split init and apply into two \texttt{sh} steps & PR \#5 & Medium & Fixed \\
+B02 & \texttt{terraform init} kept reporting an empty directory & Docker-outside-of-Docker: the \texttt{-v} source was an in-container path, so the host daemon bind-mounted a fresh empty directory & Mount the named \texttt{jenkins\_home} volume by name and set \texttt{-w} inside it & PR \#6 & Medium & Fixed \\
+B03 & Terraform apply failed on missing EC2 and IAM permissions & IAM policy lacked \texttt{ImportKeyPair}, \texttt{DeleteKeyPair} and \texttt{Describe*} actions & Widened the policy; fresh key per build; per-build PEM names & PR \#12 & Medium & Fixed \\
+B04 & Build \#48 failed at the first stage (\texttt{Rejected\allowbreak Access\allowbreak Exception}) & Script sandbox rejects \texttt{System.\allowbreak nanoTime()}, used by the stage timer that wraps every stage & Use \texttt{new Date().time} for durations & PR \#13 & High & Fixed \\
+B05 & Build \#49: \texttt{No such property: stageDurations} & A top-level \texttt{def} is a local of the generated \texttt{run()}, not a field, under CPS & Annotated the variables with \texttt{@Field} & PR \#14 & Medium & Fixed \\
+B06 & Build \#51 failed after \texttt{terraform apply} succeeded & Sandbox rejected \texttt{JsonSlurperClassic}; the PEM was deleted before archiving & Read each output with \texttt{terraform output -raw}; no JSON parsing & PR \#15 & Medium & Fixed \\
+B07 & Local \texttt{docker compose build} failed for cart-service & Text \texttt{Admin@123} was typed into the cart-service build context, breaking \texttt{docker compose build} & Removed the stray text & PR \#31 & Low & Fixed \\
+B08 & Checkout failed: \texttt{Failed to delete workspace} (builds \#71, \#72) & Terraform container ran as root and left root-owned provider files the Jenkins user cannot delete & \texttt{skip\allowbreak Default\allowbreak Checkout}; an alpine container cleans \texttt{.terraform} before checkout; state backed up & PR \#27 & High & Fixed \\
+B09 & Sonar analysis failed with HTTP 401 & Token was only injected by \texttt{withSonarQubeEnv} when attached to the server entry; none was attached & \texttt{withCredentials} passes \texttt{sonar.token}; preflight check added & PR \#24 & Medium & Fixed \\
+B10 & Quality gate failed on the login portal & Findings: regex backtracking risk, unpinned JWT algorithm, hard-coded example passwords, missing SRI & Plain string checks; HS256 pinned; examples removed; fonts self-hosted & PR \#19 & Medium & Fixed \\
+B11 & Quality gate failed on access management & Duplicated lines, \texttt{innerHTML} for header links, optional \texttt{Secure} cookie flag & Shared helpers; DOM nodes; cookie always \texttt{Secure} & PR \#21 & Medium & Fixed \\
+B12 & Quality gate failed with 38 open issues (build \#83) & Code smells across backend, frontend JS, HTML and CSS under the Sonar way profile & Fixed all 38; native \texttt{dialog}, merged CSS selectors & PR \#32 & Medium & Fixed \\
+B13 & Trivy found fixable HIGH and CRITICAL CVEs in all images & 27 findings in frontend and 51 in each Node image (Alpine packages and npm bundled dependencies) & \texttt{apk upgrade}; removed npm from runtime images; 0 findings after & PR \#36 & High & Fixed \\
+B14 & Sonar scanner: \texttt{OutOfMemoryError} (build \#89) & Scanner engine runs in a second JVM that ignored \texttt{SONAR\_\allowbreak SCANNER\_\allowbreak OPTS} & Set \texttt{-Dsonar.\allowbreak scanner.\allowbreak javaOpts=\allowbreak -Xmx1024m} & PR \#39 & High & Fixed \\
+B15 & Jenkins restarted and build \#90 hung in analysis & Analysis needed about 1.7 GB, pushing the 2000 MB Jenkins container over its limit (OOM kill) & Run the scanner in its own container with a 2 GB limit & PR \#40 & High & Fixed \\
+B16 & SonarQube 26.12 webhook to Jenkins blocked & SonarQube blocks webhooks to private addresses by default & Allowed \texttt{172.18.0.0/\allowbreak 16} in SonarQube settings (configuration) & Config, no PR & Medium & Fixed \\
+B17 & GitHub webhook delivery timed out & GitHub allows 10 s; Jenkins answered slowly under memory pressure & Reduced memory pressure with limits and scanner container (\#40) & Config, \#40 & Low & Fixed \\
+B18 & CSS did not load on nested paths & Relative asset URLs on nested paths fell back to \texttt{index.html}, so CSS rendered as text & Absolute asset paths; static-asset location returns a real 404 & \texttt{nginx.\allowbreak conf} & Medium & Fixed \\
+B19 & Swagger UI page broken & Swagger asset requests under \texttt{/api-docs} were not proxied to the gateway & Added \texttt{\textasciicircum{}\textasciitilde{}} proxy location and swagger fix & Commit c8ed56b & Medium & Fixed \\
+B20 & Pipeline could not use the database password & \texttt{postgres-\allowbreak password} credential created as Username with password, while the Jenkinsfile expects Secret text & Recreated it as Secret text & Config, no PR & Medium & Fixed \\
+\end{longtable}
+}

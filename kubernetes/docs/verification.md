@@ -21,53 +21,43 @@ Rendered production overlay: 1 Namespace, 1 ConfigMap, 14 Deployments, 1 Statefu
 | api-gateway with `--read-only --tmpfs /tmp --cap-drop ALL -u 1000` | logs `api-gateway listening on 8080`. Without `JWT_SECRET` of 16+ characters it exits 1 |
 | postgres:16-alpine with `--read-only`, `-u 70`, tmpfs on `/tmp`, `/var/run/postgresql` and the data dir, `PGDATA` subdirectory | `pg_isready -U app -d appdb`: accepting connections |
 
-## Cluster test on kind: NOT possible on the machine used
+## Cluster test on kind (done, 14 December 2026)
+Single-node kind cluster `msdemo` (kind v0.33.0, Kubernetes v1.37.0, metrics-server, ingress-nginx), host
+ports 18081/18443 (`HTTP_PORT=18081 HTTPS_PORT=18443 INSTALL_INGRESS=1 kubernetes/scripts/kind-up.sh`), after
+raising `fs.inotify.max_user_instances` to 512. Images built and loaded with `build-and-load.sh`, then
+`kubectl apply -k kubernetes/overlays/local`. Full console output: [`kind-test-2026-12-14.log`](kind-test-2026-12-14.log).
 
-`kubernetes/scripts/kind-up.sh` could not start a kind node (kind v0.33.0, node image kindest/node v1.37.0).
-The node container's systemd exits immediately:
+| Check | Method | Result |
+|---|---|---|
+| Pods ready | `kubectl -n microservices wait --for=condition=Ready pod --all` | 15/15 Ready (14 Deployments + `postgres-0`), 0 restarts, about 70 s after apply |
+| Ingress | `curl http://localhost:18081/` and `/gateway-health` | 200, `{"status":"ok","service":"api-gateway"}` |
+| Smoke test | `kubernetes/scripts/smoke-test.sh` | 8/8 PASS (12 products, register 201, login 200, cart 201, declined card 402, checkout 201) |
+| NetworkPolicy | unlabelled `curlimages/curl` pod calls `api-gateway:8080`, `product-service:3002`, `postgres:5432` | all three time out (curl exit 28): blocked by `default-deny-ingress` |
+| Zero-downtime rollout | `ab -t 45 -c 10` on `/api/products` through the Ingress while `rollout restart` of `api-gateway` and `product-service` (2 replicas each) | 14,138 requests, **0 failed**, 314 req/s, p95 94 ms, longest 2.6 s |
+| Rollback | `kubectl rollout undo deployment/api-gateway` | revision 2 restored as revision 3, rollout complete |
+| HPA | `ab -t 150 -c 50` on `/api/products`, HPAs starting at 1 replica | `product-service` 1→4 (15 s)→5 (30 s), `api-gateway` 1→4 (30 s)→5 (45 s); `order-service` unchanged (not called); 49,175 requests, 0 failed |
+| Self-healing | delete the `user-service` pod | replacement Running and Ready within 25 s |
+| Idle footprint | `kubectl top pods` before load | about 239 MiB for the 15 pods |
 
-```
-Failed to create control group inotify object: Too many open files
-Failed to allocate manager object: Too many open files
-Exiting PID 1...
-```
+The cluster was deleted afterwards with `kubernetes/scripts/kind-down.sh`.
 
-`fs.inotify.max_user_instances` is 128 and other kind clusters on the host already use them; raising it needs root.
-(A first attempt also failed because host port 8081 was taken; `HTTP_PORT`/`HTTPS_PORT` are now configurable.)
-Therefore these were **not run**: pod readiness, smoke test, zero-downtime load test, HPA output, rollback demo.
-No results are claimed for them.
+Note on NetworkPolicies: kind's default CNI enforces them, so in-cluster load generators without an allowed
+label are blocked. The load tests above therefore went through the ingress controller, which is allowed.
 
-### Commands to run on a machine where kind works
-
+### Commands (as run)
 ```bash
 sudo sysctl fs.inotify.max_user_instances=512
-kubernetes/scripts/kind-up.sh
+HTTP_PORT=18081 HTTPS_PORT=18443 INSTALL_INGRESS=1 kubernetes/scripts/kind-up.sh
 kubernetes/scripts/build-and-load.sh
 kubectl create namespace microservices
 kubectl -n microservices create secret generic app-secrets \
   --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)" --from-literal=JWT_SECRET="$(openssl rand -hex 32)"
 kubectl apply -k kubernetes/overlays/local
-kubectl -n microservices wait --for=condition=Ready pod --all --timeout=300s
-kubectl -n microservices get pods -o wide; kubectl -n microservices get svc
+kubectl -n microservices wait --for=condition=Ready pod --all --timeout=420s
 kubernetes/scripts/smoke-test.sh
-
-# Zero downtime: in-cluster load while restarting two deployments
-kubectl -n microservices run loadgen --restart=Never --image=curlimages/curl --command -- sh -c \
-  'ok=0; bad=0; end=$(( $(date +%s) + 60 )); while [ $(date +%s) -lt $end ]; do
-     c=$(curl -s -o /dev/null -w "%{http_code}" http://frontend:8080/api/products);
-     if [ "$c" = 200 ]; then ok=$((ok+1)); else bad=$((bad+1)); fi; done; echo "ok=$ok non200=$bad"'
-sleep 10
+ab -t 45 -n 1000000 -c 10 http://localhost:18081/api/products &   # during:
 kubectl -n microservices rollout restart deployment/api-gateway deployment/product-service
-kubectl -n microservices rollout status deployment/api-gateway
-kubectl -n microservices rollout status deployment/product-service
-kubectl -n microservices logs -f loadgen
-
-kubectl -n microservices get hpa
-kubectl -n microservices rollout history deployment/api-gateway
 kubectl -n microservices rollout undo deployment/api-gateway
+ab -t 150 -n 10000000 -c 50 http://localhost:18081/api/products & watch kubectl -n microservices get hpa
 kubernetes/scripts/kind-down.sh
 ```
-
-Note: with the `local` overlay the NetworkPolicy `allow-to-frontend` only admits the ingress controller, so the
-`loadgen` pod (and `kubectl port-forward` on CNIs that enforce policy on it) may need a temporary allow rule,
-for example `kubectl -n microservices delete networkpolicy default-deny-ingress` for the test. This was not exercised.
