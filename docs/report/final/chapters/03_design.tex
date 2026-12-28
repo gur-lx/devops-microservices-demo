@@ -23,7 +23,7 @@ The platform is a small online shop (``DevOps Store'') whose purpose is to be a 
 The application is divided into twelve backend services, an API gateway and a static frontend, as described by Newman~\cite{newman2021} and Richardson~\cite{richardson2018}. Each service has one responsibility (for example \svc{payment-service} only records and refunds payments), its own port, its own container image and its own release cycle. A service can be restarted, scaled or replaced without rebuilding the others. The cost of this choice is more network calls and more moving parts, which the pipeline, the health checks and the monitoring are designed to absorb. Fowler describes the same trade-off~\cite{fowler2014}.
 
 \subsection*{Database per service through schemas}
-A strict database-per-service layout would need seven PostgreSQL servers, which the deployment server (a single EC2 instance) cannot carry. The compromise is one PostgreSQL 16 server with one schema per service: \texttt{user\_svc}, \texttt{product\_svc}, \texttt{order\_svc}, \texttt{cart\_svc}, \texttt{inventory\_svc}, \texttt{payment\_svc} and \texttt{auth\_svc}. Each service creates and migrates its own schema when it starts, and no service reads another service's tables. References between schemas (for example \texttt{order\_svc.orders.user\_id}) are logical only: there is no cross-schema foreign key, so a schema could later be moved to its own server without changing the code. Four of the twelve services (notification, review, shipping and search) hold small in-memory data sets and need no database.
+A strict database-per-service layout would need seven PostgreSQL servers, which is impractical on a single small EC2 instance. The compromise is one PostgreSQL 16 server with one schema per service: \texttt{user\_svc}, \texttt{product\_svc}, \texttt{order\_svc}, \texttt{cart\_svc}, \texttt{inventory\_svc}, \texttt{payment\_svc} and \texttt{auth\_svc}. Each service creates and migrates its own schema when it starts, and no service reads another service's tables. References between schemas (for example \texttt{order\_svc.orders.user\_id}) are logical only: there is no cross-schema foreign key, so a schema could later be moved to its own server without changing the code. Four of the twelve services (notification, review, shipping and search) hold small in-memory data sets and need no database.
 
 \subsection*{API gateway}
 Browsers never call a backend service directly. The \svc{api-gateway} is the single entry point for \texttt{/api/*}. It verifies the session token once, removes any identity headers sent by the client, adds trusted \texttt{X-User-*} headers, and proxies the request to the owning service. Services behind the gateway therefore do not repeat token checks. The gateway also hides internal routes: any path ending in \texttt{/metrics} returns 404, and the \texttt{/internal/*} routes of the inventory and payment services are not mapped at all, so they can only be called by other services on the private network.
@@ -32,7 +32,7 @@ Browsers never call a backend service directly. The \svc{api-gateway} is the sin
 A session is a signed JSON Web Token (JWT)~\cite{rfc7519} stored in an HttpOnly cookie named \texttt{sid}. No session table or cache is needed, so any replica of the gateway can serve any request. This is what allows the gateway to run with two to five pods behind a Kubernetes HorizontalPodAutoscaler. Passwords are stored only as bcrypt hashes~\cite{provos1999bcrypt}.
 
 \subsection*{Saga for checkout}
-Checkout touches four services (cart, inventory, payment and order), each with its own data, so one database transaction cannot cover it. The design uses an orchestrated saga~\cite{garcia1987saga}: \svc{order-service} runs the steps in order and, if a later step fails, calls compensating actions on the earlier ones (release the stock, refund the payment). Section~3.2.5 gives the details.
+Checkout touches four services (cart, inventory, payment and order), each with its own data, so one database transaction cannot cover it. The design uses an orchestrated saga~\cite{garcia1987saga}: \svc{order-service} runs the steps in order and, if a later step fails, calls compensating actions on the earlier ones (release the stock, refund the payment). Section~\ref{sec:saga-design} gives the details.
 
 \subsection*{Twelve-factor configuration}
 Configuration is read from environment variables, following the twelve-factor method~\cite{twelvefactor}. Service addresses (for example \texttt{ORDER\_SERVICE\_URL}), the database URL, the JWT signing key and the public domain are all injected at start-up. The same image therefore runs unchanged on a laptop, in Docker Compose on the server and in Kubernetes. Required values are checked by \texttt{requiredEnv()} in the shared module and the process exits with a clear message if one is missing. In Compose, the \texttt{:?} syntax makes the deployment refuse to start without \texttt{POSTGRES\_PASSWORD} or \texttt{JWT\_SECRET}. Secrets are held in Jenkins credentials or a Kubernetes Secret and never appear in the repository.
@@ -41,7 +41,7 @@ Configuration is read from environment variables, following the twelve-factor me
 Everything needed to rebuild the system is a file in the repository, following the infrastructure-as-code practice described by Humble and Farley~\cite{humble2010} and Forsgren et al.~\cite{forsgren2018}: the \texttt{Jenkinsfile} and \texttt{Jenkinsfile.rollback} for the pipeline, \texttt{docker-compose.prod.yml} and \texttt{ci/docker-compose.yml} for the two servers, Ansible playbooks for server set-up and backups~\cite{ansible}, Terraform files for an optional EC2 instance~\cite{terraform}, the \texttt{monitoring/} folder for Prometheus, Loki, Promtail and Grafana, and the Kustomize manifests in \texttt{kubernetes/} for the cluster alternative~\cite{kustomize}.
 
 \subsection*{Function-oriented rather than object-oriented design}
-The services are written in JavaScript on Node.js~\cite{nodejs} with Express~\cite{express}. Each service is a small file of route handlers (about 20 to 355 lines) that read a request, run one or two SQL statements or HTTP calls, and return JSON. There is no long-lived domain object with behaviour and no inheritance. The state lives in PostgreSQL, not in objects, and a request is a short pipeline from input to output. A function-oriented design is therefore the natural fit: pure helper functions such as the Luhn card check in \svc{payment-service} and \texttt{toId()} in the shared module are trivial to unit test, and the route handlers are thin wrappers around them. An object-oriented design with entity and repository classes would add layers without adding behaviour, and would make a 100-line service harder to read. The shared code is a flat module of functions (\texttt{service-kit.js}, Section~3.3.5), not a class hierarchy. For this reason the structured tools in Section~3.3 are data flow diagrams, sequence and activity diagrams and a component diagram, rather than a full class model.
+The services are written in JavaScript on Node.js~\cite{nodejs} with Express~\cite{express}. Each service is a small file of route handlers (about 20 to 355 lines) that read a request, run one or two SQL statements or HTTP calls, and return JSON. There is no long-lived domain object with behaviour and no inheritance. The state lives in PostgreSQL, not in objects, and a request is a short pipeline from input to output. A function-oriented design is therefore the natural fit: pure helper functions such as the Luhn card check in \svc{payment-service} and \texttt{toId()} in the shared module are trivial to unit test, and the route handlers are thin wrappers around them. An object-oriented design with entity and repository classes would add layers without adding behaviour, and would make a 100-line service harder to read. The shared code is a flat module of functions (\texttt{service-kit.js}, Section~\ref{sec:class-diagram}), not a class hierarchy. For this reason the structured tools in Section~3.3 are data flow diagrams, sequence and activity diagrams and a component diagram, rather than a full class model.
 
 %======================================================================
 \section{Detail Design}
@@ -103,7 +103,7 @@ Figure~\ref{fig:architecture} shows the complete system. There are two servers. 
 \label{fig:architecture}
 \end{figure}
 
-The deploy server publishes only ports 80 and 443, both owned by \texttt{nginx-proxy}. Every other container is reachable only on the Compose network \texttt{app-net}. PostgreSQL has no published port. Prometheus (9090), Loki (3100) and cAdvisor (8081) are published for the remote Grafana and are meant to be restricted by the cloud security group to the developer's IP address, because they have no authentication of their own.
+The application stack on the deploy server publishes only ports 80 and 443, both owned by \texttt{nginx-proxy}. Every other container is reachable only on the Compose network \texttt{app-net}. PostgreSQL has no published port. Prometheus (9090), Loki (3100) and cAdvisor (8081) are published for the remote Grafana and are meant to be restricted by the cloud security group to the developer's IP address, because they have no authentication of their own.
 
 \subsection{Service Catalogue}
 \label{sec:catalogue}
@@ -244,7 +244,7 @@ The pipeline is a declarative Jenkins pipeline~\cite{jenkins} in the \texttt{Jen
 \node[stg,right=0.45cm of pi] (dp) {8 Deploy over SSH};
 \node[decision,right=0.45cm of dp,] (hc) {9 Healthy\\in 180 s?};
 \node[box=green,below=1.6cm of hc,text width=2.2cm] (ok) {Chat: success\\site updated};
-\node[box=red,below=1.6cm of pi,text width=3.4cm] (fail) {Build fails, Chat alert;\\previous version keeps running};
+\node[box=red,below=1.6cm of pi,text width=3.4cm] (fail) {Build fails, Chat alert;\\after a Trivy failure nothing is pushed};
 \node[box=purple,below=1.6cm of bi,text width=3.4cm,xshift=-0.3cm] (rb) {\textbf{Rollback job}\\validate tag $\to$ pull $\to$ up\\$\to$ wait-healthy};
 \draw[arr] (push) -- (co);
 \draw[arr] (co) -- (ut);
@@ -266,7 +266,7 @@ The pipeline is a declarative Jenkins pipeline~\cite{jenkins} in the \texttt{Jen
 \label{fig:pipeline}
 \end{figure}
 
-The stages work as follows.
+The stages work as follows. Items 9 and 10 are steps at the end of the deploy stage and of the build, not separate stages.
 
 \begin{enumerate}[nosep]
 \item \textbf{Checkout.} The repository is cloned into the Jenkins workspace. Root-owned leftovers from earlier Terraform runs are removed first through a short-lived container, because they once made the checkout fail.
@@ -277,7 +277,7 @@ The stages work as follows.
 \item \textbf{Trivy image scan.} Every freshly built image is scanned by Trivy~\cite{trivy} for HIGH and CRITICAL vulnerabilities with an available fix (\texttt{--ignore-unfixed}). The scan runs before the push, so an image with a known fixable flaw never reaches the registry. Any finding fails the stage. The per-image reports are archived as build artefacts even on failure, and accepted exceptions go into \texttt{.trivyignore} with a reason and an expiry date.
 \item \textbf{Push images.} The images are pushed to Docker Hub under \texttt{docker.io/gurlx} with the credentials stored in Jenkins.
 \item \textbf{Deploy to server.} Jenkins writes the runtime settings (registry, tag, domain, e-mail, \texttt{POSTGRES\_PASSWORD}, \texttt{JWT\_SECRET}, \texttt{ADMIN\_USERNAMES}) to a file with mode 0600, copies \texttt{docker-compose.prod.yml}, the settings file and \texttt{wait-healthy.sh} to the server over SSH, then runs \texttt{docker compose pull}, \texttt{up -d --remove-orphans} and \texttt{image prune}. The secrets come from Jenkins credentials and are passed in single-quoted shell blocks, so Groovy never places them in the build log.
-\item \textbf{Health check.} \texttt{wait-healthy.sh 180 5} polls every 5 seconds for up to 180 seconds until every container is running and, where a health check exists, healthy. It then requests \texttt{/} and \texttt{/gateway-health} through the frontend container. On timeout it prints \texttt{docker compose ps} and the last 50 log lines of each unhealthy service and exits non-zero, which fails the build.
+\item \textbf{Health check} (inside the deploy stage). \texttt{wait-healthy.sh 180 5} polls every 5 seconds for up to 180 seconds until every container is running and, where a health check exists, healthy. It then requests \texttt{/} and \texttt{/gateway-health} through the frontend container. On timeout it prints \texttt{docker compose ps} and the last 50 log lines of each unhealthy service and exits non-zero, which fails the build.
 \item \textbf{Notification.} A success or failure message with the build link and the duration of each stage is posted to a Google Chat space. A failure of the webhook itself never fails the build.
 \end{enumerate}
 
@@ -286,7 +286,7 @@ Rollback is a separate job, defined in \texttt{Jenkinsfile.rollback}. It takes o
 \subsection{Deployment Design}
 \label{sec:deployment-design}
 
-The same images run in two deployment setups. Docker Compose on one server is the production system. Kubernetes is an alternative that was designed, statically validated and then tested on a live kind cluster (Section~3.2.7.2; results in Chapter~5).
+The same images run in two deployment setups. Docker Compose on one server is the production system. Kubernetes is an alternative that was designed, statically validated and then tested on a live kind cluster (Section~\ref{sec:deployment-design}; results in Chapter~5).
 
 \subsubsection{Docker Compose production}
 
@@ -371,7 +371,7 @@ The main design choices are these.
 \item \textbf{Autoscaling.} HorizontalPodAutoscalers scale \texttt{api-gateway}, \texttt{product-service} and \texttt{order-service} between 2 and 5 pods at 70\% average CPU utilisation. The \texttt{local} overlay lowers the minimum to 1 for a small kind cluster. This is possible only because sessions are stateless JWTs.
 \item \textbf{Availability.} PodDisruptionBudgets with \texttt{minAvailable: 1} protect the frontend, the gateway, and the product and order services during node drains.
 \item \textbf{Network isolation.} A policy denies all ingress traffic by default. Further policies allow the ingress controller to reach only the frontend, the frontend to reach the gateway, the gateway to reach each service, and the services to reach only the targets they need (for example \svc{order-service} to cart, inventory and payment). Only the seven database-backed services may connect to PostgreSQL. The \texttt{monitoring} namespace may scrape every service.
-\item \textbf{Configuration.} The ConfigMap \texttt{app-config} holds the twelve service URLs, the domain and the log directory. The Secret \texttt{app-secrets} holds \texttt{POSTGRES\_PASSWORD} and \texttt{JWT\_SECRET}. It is created by the operator with \texttt{kubectl create secret}; only a \texttt{secret.example.yaml} is in the repository.
+\item \textbf{Configuration.} The ConfigMap \texttt{app-config} holds the twelve service URLs, the admin username list, the domain and the log directory. The Secret \texttt{app-secrets} holds \texttt{POSTGRES\_PASSWORD} and \texttt{JWT\_SECRET}. It is created by the operator with \texttt{kubectl create secret}; only a \texttt{secret.example.yaml} is in the repository.
 \end{itemize}
 
 Compose and Kubernetes differ in scope. Compose suits one small server and starts in seconds. Kubernetes adds scaling, self-healing and policy at the price of a cluster to operate. The design was tested on a single-node kind cluster: all pods became ready, the smoke test passed, the NetworkPolicies blocked an unlabelled pod, a rolling restart under load lost no request and the autoscalers scaled to five replicas. Chapter~5 gives the measured results and compares both setups.
@@ -746,7 +746,7 @@ Table~\ref{tab:db-users} gives the columns of the account table in \texttt{auth\
 
 \subsection{Schemas and tables}
 
-Table~\ref{tab:db-tables} lists every schema and table. Each service runs \texttt{CREATE SCHEMA IF NOT EXISTS} and \texttt{CREATE TABLE IF NOT EXISTS} when it starts, followed by \texttt{ALTER TABLE ... ADD COLUMN IF NOT EXISTS} for columns that were added later (for example \texttt{role} and \texttt{full\_name} in accounts, and \texttt{unit\_price}, \texttt{checkout\_ref} and \texttt{payment\_id} in orders). Existing production data is therefore upgraded in place by an ordinary deployment, with no separate migration tool. The file \texttt{db/init/01-schema.sql} creates the same structure for a first start of the local Compose file. Constraints in the database (\texttt{CHECK (price >= 0)}, \texttt{CHECK (quantity > 0)}, \texttt{CHECK (stock >= 0)}, unique names) are a second line of defence behind the validation in the services.
+Table~\ref{tab:db-tables} lists every schema and table. Each service runs \texttt{CREATE SCHEMA IF NOT EXISTS} and \texttt{CREATE TABLE IF NOT EXISTS} when it starts, followed by \texttt{ALTER TABLE ... ADD COLUMN IF NOT EXISTS} for columns that were added later (for example \texttt{role} and \texttt{full\_name} in accounts, and \texttt{unit\_price}, \texttt{checkout\_ref} and \texttt{payment\_id} in orders). Existing production data is therefore upgraded in place by an ordinary deployment, with no separate migration tool. The file \texttt{db/init/01-schema.sql} creates the schemas and tables of five of the seven services (user, product, order, inventory and auth) on the first start of the local Compose file; the cart and payment services create theirs at start-up. Constraints in the database (\texttt{CHECK (price >= 0)}, \texttt{CHECK (quantity > 0)}, \texttt{CHECK (stock >= 0)}, unique names) are a second line of defence behind the validation in the services.
 
 \begin{table}[htbp]
 \centering
@@ -778,26 +778,21 @@ The database files are kept on the host in \texttt{./data/postgres} (next to the
 \section{Methodology}
 \label{sec:methodology}
 
-The project was built incrementally, in the spirit of continuous delivery~\cite{humble2010,forsgren2018}: each step produced something that ran, and the pipeline was in place early so every later change was tested and deployed the same way.
-
+The project was built incrementally, in the spirit of continuous delivery~\cite{humble2010,forsgren2018}: each step produced something that ran, and the pipeline was in place early so that every later change was tested and deployed the same way. The dates below come from the training schedule and from the Git and pull-request history of the repository.
 \subsection{Build sequence}
-
 \begin{enumerate}[nosep]
-\item \textbf{Application skeleton.} Several small Express services and a gateway, each with a health check and a Dockerfile, run together with Docker Compose on a laptop.
-\item \textbf{Shared module and tests.} Common code moved to \texttt{service-kit.js}. A Jest and supertest suite was written for every service and run with coverage; the suite now has 366 tests with about 99.75\% line coverage.
-\item \textbf{CI server.} Jenkins and SonarQube were set up on a separate server with memory limits, behind an nginx reverse proxy with Let's Encrypt, at \texttt{jenkins.run.place}.
-\item \textbf{Pipeline.} The Jenkinsfile grew stage by stage: build, push, SSH deploy, then unit tests, the SonarQube gate, the Trivy scan and the post-deploy health check.
-\item \textbf{Production server.} A second server was prepared (Docker, a deploy user, an SSH key for Jenkins), with \texttt{nginx-proxy} and \texttt{acme-companion} giving HTTPS for \texttt{learning.run.place}.
-\item \textbf{Persistence and features.} In-memory data was replaced by PostgreSQL schemas. Authentication, the shop, the cart, inventory, the payment service and the checkout saga were added together with the pages that use them.
-\item \textbf{Operations.} Prometheus, cAdvisor, node-exporter, Loki, Promtail and the Grafana dashboards and alerts, then backups to S3 and the Ansible playbooks.
-\item \textbf{Kubernetes alternative.} Manifests with Kustomize overlays, autoscaling, disruption budgets and network policies, validated with kubeconform.
-\item \textbf{Documentation.} The README files, the security notes and this report.
+\item \textbf{Self-study (29 June to 9 August 2026).} Linux administration, Git, PM2, blue-green deployment, primary-replica storage, Redis and AWS basics. No project code was written in this phase.
+\item \textbf{Deployment practice (10 August to 5 September).} PHP and Vite deployments, Nginx and Apache, SSL certificates, GitHub Actions, Fail2Ban, and the basics of Prometheus, Loki and Grafana.
+\item \textbf{Microservices project (from 7 September).} The first commit is dated 9 September: a frontend dashboard and Docker Compose on one host. By 14 September there were ten services, an API gateway and an SSL-ready deploy stack. Jenkins ran on a separate CI server, and production deployments went only through the pipeline.
+\item \textbf{CI server and monitoring (15 to 17 September).} Prometheus, Loki and Grafana were added on 15 September, with Grafana moved to a local PC. SonarQube, the quality-gate stage and the memory-limited CI Compose file followed on 16 September, and the nginx reverse proxy with Let's Encrypt for \texttt{jenkins.run.place} on 17 September. Pull requests start on 17 September (Google Chat notifications).
+\item \textbf{Terraform demo and pipeline repairs (22 to 23 September).} A Terraform stage that created a demo EC2 instance was added (pull requests \#4 to \#12) and several Jenkins sandbox problems were fixed (\#13 to \#15). The Terraform stage was disabled on 8 December because the AWS account changed; the code is kept.
+\item \textbf{Login portal, roles and backups (29 September, 23 October).} A PostgreSQL-backed login portal with daily S3 backups, roles and a protected documentation page (\#18 to \#22), then a knowledge base and a security audit (\#23). October also covered Ansible rolling deployments, an application load balancer, PostgreSQL slow-query alerts and ECS/ECR as study topics.
+\item \textbf{Kubernetes study and midterm (November).} Kubernetes on kind, Argo CD, a multi-container project, a backup cron job, and the midterm report.
+\item \textbf{Shop, tests and release engineering (8 to 11 December).} The shared module and the Jest tests (\#28; 366 tests in the final suite), the blocking quality gate (\#29), the test-mode payment gateway and card checkout (\#31), roles and the admin page (\#33), per-service metrics (\#34), backups and restore (\#35), the Trivy scan and the rollback job (\#36), and the Kubernetes manifests (\#38).
+\item \textbf{Kubernetes test and documentation (14 December).} The kind cluster test passed (Section~\ref{sec:deployment-design}) and this report was written.
 \end{enumerate}
-
 \subsection{Branching and pull-request workflow}
-
-Work is done on short-lived feature branches created from \texttt{main}. A branch is pushed to GitHub and merged into \texttt{main} through a pull request; 41 pull requests were used during the project. The pipeline's checks (tests, quality gate, image scan) are the same for every change, so a change that fails a check is fixed before the release is deployed. The main pipeline builds and deploys the code on \texttt{main}. Rollback is by build number, not by reverting a commit, which is faster when production is affected.
-
+The first commits (9 to 16 September) went straight to \texttt{main}. From 17 September work was done on feature or fix branches and merged into \texttt{main} through a pull request. Pull requests \#1 to \#41 were opened before this report's own request (\#42): 40 were merged and \#25 was closed without merging. The pipeline's checks (tests, quality gate, image scan) are the same for every change, so a change that fails a check is fixed before the release is deployed. The main pipeline builds and deploys the code on \texttt{main}. Rollback is by build number, not by reverting a commit, which is faster when production is affected.
 \subsection{From commit to production}
 
 \begin{enumerate}[nosep]

@@ -93,12 +93,12 @@ Figure~\ref{fig:ui-landing} shows the upper part of the landing dashboard on the
 \caption{Detailed architecture graphic on the landing page, dark theme (default theme of the site).}
 \label{fig:ui-arch-dark}
 \end{figure}
-Figure~\ref{fig:ui-arch-dark} shows the same architecture graphic in the default dark theme, as visitors see it on the live site. Pipeline stages, the three service groups (identity, commerce, support) and the monitoring stack are drawn in one picture. It is the user-facing form of the design in Figure~\ref{fig:architecture}, and the dark colours show that both themes are complete. The light version is used in Chapter~1.
+Figure~\ref{fig:ui-arch-dark} shows the same architecture graphic in the default dark theme. Pipeline stages, the three service groups (identity, commerce, support) and the monitoring stack are drawn in one picture. It is the user-facing form of the design in Figure~\ref{fig:architecture}, and the dark colours show that both themes are complete. The light version is used in Chapter~1. This capture was taken signed out, so the deploy strip reads ``unreachable'' and the service count is empty, because the \texttt{/version} call had no backend. Only the diagram is relevant here.
 
 \begin{figure}[htbp]
 \centering
 \includegraphics[width=\linewidth]{live_landing_build93.png}
-\caption{The live site \texttt{https://learning.run.place} after the deployment of build \#93, light theme, signed in as an administrator: deploy strip (build \#93, domain, 12 services) and the detailed system architecture.}
+\caption{The live site \texttt{https://learning.run.place} after the deployment of build \#93, light theme, signed in as Gurpiyar Singh: deploy strip (build \#93, domain, 12 services) and the detailed system architecture.}
 \label{fig:ui-live93}
 \end{figure}
 Figure~\ref{fig:ui-live93} is taken from the production server rather than the local stack. The deploy strip under the header is filled in by the frontend at run time from the \texttt{/version} endpoint, so it confirms which build is live: here build \#93, the same build whose stages, quality gate and Trivy scan are shown in Section~\ref{sec:res-cicd}.
@@ -128,7 +128,7 @@ The Jenkins, SonarQube and Trivy screens belong to the CI server and are shown i
 \end{figure}
 Figure~\ref{fig:res-grafana-mid} shows the first monitoring dashboard. The top row has six single-value panels. The graphs show memory, CPU and network traffic per container and the CPU of the host by mode. The bottom panel streams container logs from Loki. The figure proves that Prometheus, cAdvisor, node-exporter, Promtail and Loki were collecting data from the deploy server and that Grafana, running on a separate machine, could read them. Application memory was 308 MiB at that time, with the authentication database already running.
 
-Figure~\ref{fig:res-grafana} shows the same kind of data for the final production stack over six hours of normal use. Each Node.js service uses about 23 to 26~MB of memory on average (for example 23.2~MB for \svc{api-gateway} and 25.3~MB for \svc{auth-service}), and the frontend nginx container about 3~MB. The mean CPU use of every container listed is below 0.3\% and its maximum below 0.6\%, and most containers receive and send under 1~kB/s; only \texttt{acme-companion} reaches about 20~kB/s. These figures agree with the idle measurements of Section~\ref{sec:res-perf} and show that the small deploy server has ample headroom for its normal load.
+Figure~\ref{fig:res-grafana} shows the same kind of data for the final production stack over six hours of normal use. Each Node.js service visible in the legend uses about 20 to 25~MiB of memory on average (for example 23.2~MiB for \svc{api-gateway} and 25.3~MiB for \svc{auth-service}), the frontend nginx container about 3~MiB and \texttt{acme-companion} about 7~MiB. The mean CPU use of every visible container is below 0.3\% and its maximum below 0.6\%. Mean network traffic is below 1~kB/s for these containers, and the highest maximum is about 3.5~kB/s (gateway and frontend). The legend of the dashboard is longer than the part visible in the figure, so the remaining containers are not described. These figures are of the same order as the idle measurements of Section~\ref{sec:res-perf} (12 to 18~MiB per service on the local stack) and show that the small deploy server has ample headroom for its normal load.
 
 %======================================================================
 \section{Backend Database Representation}
@@ -248,7 +248,7 @@ Container memory and CPU were read with \texttt{docker stats --no-stream} once b
 The 15 containers used 253.1 MiB in total at idle, and the sum of their peaks under load was 595.5 MiB. Most services idle at 12 to 18 MiB, PostgreSQL uses 35.8 MiB and analytics-service 21.3 MiB. Under load the largest peak was analytics-service (120.2 MiB, 133\% of one CPU), followed by the gateway (63.0 MiB, 119.6\%) and product-service (53.5 MiB). The frontend had the highest CPU peak, 278\% of one CPU, with only 21.9 MiB of memory. Six services (inventory, cart, payment, shipping, review and notification) show almost no change, because the tested endpoints do not reach them. A sum of per-container peaks is an upper bound, since the peaks did not occur at the same moment.
 
 \subsection{Comparison with the Midterm}
-The midterm report measured \texttt{GET /api/products} with 5\,000 requests at a concurrency of 25 and found 1\,777 requests per second, a mean of 14.1 ms, a p95 of 20 ms and about 220 MiB for 14 containers. The same endpoint and concurrency now give 676.5 requests per second, a mean of 37.0 ms and a p95 of 46 ms, and the 15 containers use 253.1 MiB at idle. The platform is therefore slower for this request than at the midterm, and it was important to say so.
+The midterm report measured \texttt{GET /api/products} with 5\,000 requests at a concurrency of 25 and found 1\,777 requests per second, a mean of 14.1 ms, a p95 of 20 ms and about 220 MiB for 14 containers. The same endpoint and concurrency now give 676.5 requests per second, a mean of 37.0 ms and a p95 of 46 ms, and the 15 containers use 253.1 MiB at idle. Throughput is therefore about 62\% lower (676.5 against 1\,777 requests per second) and the mean latency is 2.6 times higher (37.0 against 14.1~ms). The platform is slower for this request than at the midterm.
 
 The following differences explain the direction, but the size of each effect was not measured separately.
 \begin{itemize}[itemsep=2pt]
@@ -263,7 +263,7 @@ The newer figures are the more relevant ones for the final product, because the 
 \begin{itemize}[itemsep=2pt]
 \item Apache Bench ran on the same host as the stack, so it competed for the same CPUs. The figures are indicative, and absolute values on separate hardware would differ.
 \item Each point is one run. The dip at a concurrency of 25 shows the size of the run-to-run noise, and no confidence interval was calculated.
-\item The tests used plain HTTP on the development stack with one replica each, not the production server with TLS. The Kubernetes setup and its autoscaler were not load tested.
+\item The tests used plain HTTP on the development stack with one replica each, not the production server with TLS. On Kubernetes only the rolling restart and the autoscaling were load tested, on a single-node kind cluster (Table~\ref{tab:k8s-tests}); the Compose-versus-Kubernetes throughput was not compared.
 \item Only endpoints without authentication were tested. Checkout and sign-in (bcrypt is deliberately slow) were not measured.
 \item The \texttt{/api/stats} endpoint is the most expensive by design. A cache in analytics-service would reduce its cost, and it is listed as future work.
 \end{itemize}
@@ -279,7 +279,7 @@ The pipeline of Figure~\ref{fig:pipeline} runs on Jenkins~\cite{jenkins} after e
 \caption{Jenkins stage view from the midterm phase. Build \#63 is green, and the average run time shown is about 2 min 36 s.}
 \label{fig:res-jenkins-mid}
 \end{figure}
-Figure~\ref{fig:res-jenkins-mid} was captured during the midterm phase. The stage view shows each stage as a column and each build as a row. Build \#63 passed all stages, in about 22 s for SonarQube analysis, 15 s for the image build, 27 s for the push and 29 s for the deployment. The red rows below it (\#59 to \#62) are failed builds that stopped at the deployment and Terraform stages while those stages were being fixed (compare bugs B01 to B06 in Table~\ref{tab:bugs}). The picture shows that failed builds stop before the later stages and that the average full run was about 2 min 36 s, which matches the figure in the midterm report. The pipeline has since gained the unit test stage, the blocking quality gate and the Trivy scan.
+Figure~\ref{fig:res-jenkins-mid} was captured during the midterm phase and shows builds of 29 September 2026. The stage view shows each stage as a column and each build as a row. Build \#63 passed all stages, in about 22 s for SonarQube analysis, 15 s for the image build, 27 s for the push and 29 s for the deployment. The red rows below it (\#59 to \#62) are failed builds from the same day: \#59 and \#60 failed at the quality gate and the stages after it, \#61 failed at the deployment and Terraform stages, and \#62 failed only in the Terraform stage. The quality gate findings of that day are bugs B10 and B11 in Table~\ref{tab:bugs}. The average full run was about 2 min 36 s, which matches the figure in the midterm report. The pipeline has since gained the unit test stage, the blocking quality gate and the Trivy scan.
 
 \begin{figure}[htbp]
 \centering
@@ -294,7 +294,7 @@ Figure~\ref{fig:res-jenkins-mid} was captured during the midterm phase. The stag
 \caption{SonarQube activity page from the midterm phase: the history of analyses, with a failed and a passed quality gate.}
 \label{fig:res-sonar-mid}
 \end{figure}
-Figure~\ref{fig:res-sonar-mid} shows the SonarQube activity history from the midterm phase. The list on the left has one entry per analysis. Version 59 has the label ``Quality gate Failed'' and version 61 has ``Quality gate Passed'', and the graph shows 62 open issues at that time. The page proves that every pipeline run sends a new analysis to the server and that the gate result is recorded per build.
+Figure~\ref{fig:res-sonar-mid} shows the SonarQube activity history from the midterm phase. The list on the left has one entry per analysis. Version 59 has the label ``Quality gate Failed'' and version 61 has ``Quality gate Passed'', and the graph tooltip for version 60 shows 62 issues. The page proves that every pipeline run sends a new analysis to the server and that the gate result is recorded per build.
 
 \begin{figure}[htbp]
 \centering
@@ -391,7 +391,7 @@ Smoke test & \texttt{smoke-test.sh}: home, health, products, register, login, ca
 NetworkPolicy & Unlabelled pod calls \texttt{api-gateway}, \texttt{product-service} and \texttt{postgres} & All three connections time out (blocked by \texttt{default-deny-ingress}) & Pass\\
 Zero-downtime rollout & ApacheBench, 10 clients for 45~s through the Ingress, while \texttt{rollout restart} of \texttt{api-gateway} and \texttt{product-service} (2 replicas each) & 14,138 requests, 0 failed, 314 req/s, p95 94~ms & Pass\\
 Rollback & \texttt{kubectl rollout undo} on \texttt{api-gateway} & Revision 2 restored as revision 3, all replicas ready & Pass\\
-Autoscaling & ApacheBench, 50 clients for 150~s on \texttt{/api/products}, starting from 1 replica & Both HPAs scaled 1\,$\to$\,4\,$\to$\,5 within 30~s; 49,175 requests, 0 failed & Pass\\
+Autoscaling & ApacheBench, 50 clients for 150~s on \texttt{/api/products}, starting from 1 replica & Both HPAs scaled 1\,$\to$\,4\,$\to$\,5 within 45~s; 49,175 requests, 0 failed & Pass\\
 Self-healing & Delete the \texttt{user-service} pod & Replacement pod Running and Ready within 25~s & Pass\\
 \bottomrule
 \end{tabularx}
@@ -439,7 +439,7 @@ postgres-0                           1/1     Running   0          2m9s
 %======================================================================
 \section{Bug Tracking}
 \label{sec:res-bugs}
-Table~\ref{tab:bugs} lists the 20 bugs that were found and fixed during the project, with the root cause, the fix and the pull request that holds it. Most of them come from the pipeline and not from the services, and their severity is mainly medium to high because a broken pipeline stops every release.
+Table~\ref{tab:bugs} lists the 18 bugs that were found and fixed during the project, with the root cause, the fix and the pull request that holds it. Most of them come from the pipeline and not from the services, and their severity is mainly medium to high because a broken pipeline stops every release.
 
 \input{data/bug_table}
 
@@ -456,7 +456,7 @@ Four of the bugs were the most instructive.
 \label{sec:res-feedback}
 No user feedback has been collected so far. This section defines how it will be collected, and the table has the final structure with empty rows, so that the answers can be entered without changing the layout. No feedback has been invented.
 
-\textbf{Method.} Five users will try the live site at \texttt{learning.run.place} for about ten minutes each: the industry mentor, two classmates and two non-technical users. Each user is asked to register, find a product, pay with the test card and open the account page. They then fill in a short questionnaire in which they rate four aspects on a scale from 1 (poor) to 5 (excellent) and may add a comment. The aspects are \emph{ease of use}, \emph{speed}, \emph{look} and \emph{documentation} (the \texttt{/docs} page and the Swagger UI). Ratings will be reported as they were given, together with the number of respondents. With five users the result is a first indication, not a statistical survey.
+\textbf{Method.} Five users will try the live site at \texttt{learning.run.place} for about ten minutes each: one colleague or industry contact, two classmates and two non-technical users. Each user is asked to register, find a product, pay with the test card and open the account page. They then fill in a short questionnaire in which they rate four aspects on a scale from 1 (poor) to 5 (excellent) and may add a comment. The aspects are \emph{ease of use}, \emph{speed}, \emph{look} and \emph{documentation} (the \texttt{/docs} page and the Swagger UI). Ratings will be reported as they were given, together with the number of respondents. With five users the result is a first indication, not a statistical survey.
 
 \begin{table}[htbp]
 \centering
@@ -467,7 +467,7 @@ No user feedback has been collected so far. This section defines how it will be 
 \toprule
 \textbf{Respondent} & \textbf{Ease of use} & \textbf{Speed} & \textbf{Look} & \textbf{Docs} & \textbf{Main comment}\\
 \midrule
-Industry mentor & -- & -- & -- & -- & \textit{[to be collected]}\\
+Industry contact & -- & -- & -- & -- & \textit{[to be collected]}\\
 Classmate 1 & -- & -- & -- & -- & \textit{[to be collected]}\\
 Classmate 2 & -- & -- & -- & -- & \textit{[to be collected]}\\
 Non-technical user 1 & -- & -- & -- & -- & \textit{[to be collected]}\\

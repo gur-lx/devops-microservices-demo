@@ -23,12 +23,12 @@ Docker and Compose & Engine on the server; Compose file format without a version
 Nginx (frontend) & \texttt{nginx-unprivileged:alpine} & Serves the static site on port 8080 as user 101\\
 nginx-proxy, acme-companion & \texttt{latest} tags & TLS termination and automatic Let's Encrypt certificates\\
 Jenkins & \texttt{lts} image & CI/CD server running the pipelines\\
-SonarQube & Community Build 26.12; scanner CLI 12.5.0.4351 & Static analysis and quality gate\\
+SonarQube & Community Build (image \texttt{sonarqube:community}); scanner CLI 12.5.0.4351 & Static analysis and quality gate\\
 Trivy & 0.77.0 (image \texttt{aquasec/trivy}) & Image vulnerability scan\\
 Jest and supertest & \texttt{\^{}30.5.2}, \texttt{\^{}7.3.2} & Unit and API tests with coverage\\
 Prometheus, node-exporter, cAdvisor & \texttt{latest} tags & Metrics collection and alert rules\\
 Loki, Promtail & \texttt{latest} tags & Log aggregation\\
-Grafana & Local installation on the developer PC & Dashboards over Prometheus and Loki\\
+Grafana & \texttt{grafana/grafana:latest} container on the developer PC (\texttt{monitoring/grafana-local}) & Dashboards over Prometheus and Loki\\
 Ansible & Playbooks in \texttt{ansible/} & Server set-up, application deployment, backup cron job\\
 Terraform & \texttt{latest} image, stage disabled & Provision a demo EC2 instance (kept as comments)\\
 Kubernetes, Kustomize & Manifests validated against 1.31.0 & Alternative deployment with base and overlays\\
@@ -99,7 +99,7 @@ stage('Unit tests') {
 \end{lstlisting}
 
 \subsection{SonarQube}
-SonarQube~\cite{sonarqube} Community Build 26.12 runs next to Jenkins and is reached under the path \texttt{/sonar}. The scanner runs in its own container with a 2 GB memory limit, because an earlier version of the stage ran inside the Jenkins container and caused out-of-memory restarts of Jenkins itself (builds \#89 and \#90, fixed in pull request \#40). The project uses the built-in \emph{Sonar way} quality gate. The scan reads \texttt{services/} as sources, \texttt{tests/} as tests and the Jest coverage report \texttt{coverage/lcov.info}; the frontend and the generated OpenAPI file are excluded from coverage. Listing~\ref{lst:sonar} shows the analysis properties.
+SonarQube~\cite{sonarqube} Community Build runs next to Jenkins and is reached under the path \texttt{/sonar}. The scanner runs in its own container with a 2 GB memory limit, because an earlier version of the stage ran inside the Jenkins container. Build \#89 failed with a scanner out-of-memory error (pull request \#39), and build \#90 hung because the analysis pushed the 2000~MB Jenkins container over its limit and Docker restarted Jenkins mid-build (pull request \#40). The project uses the built-in \emph{Sonar way} quality gate. The scan reads \texttt{services/} as sources, \texttt{tests/} as tests and the Jest coverage report \texttt{coverage/lcov.info}; the frontend and the generated OpenAPI file are excluded from coverage. Listing~\ref{lst:sonar} shows the analysis properties.
 
 \begin{lstlisting}[caption={Analysis properties passed to the scanner},label={lst:sonar}]
 -Dsonar.projectKey=devops-microservices-demo
@@ -120,10 +120,10 @@ Jest~\cite{jest} runs all tests from the repository root with \texttt{jest --cov
 Each service exposes request counts and a latency histogram on \texttt{/metrics} in the Prometheus text format, produced by the shared kit without an extra npm dependency. Prometheus~\cite{prometheus} scrapes the services, node-exporter (host metrics) and cAdvisor (per-container metrics). Promtail reads the Docker and service log files and ships them to Loki~\cite{loki}. Grafana~\cite{grafana} runs on a local PC and reads both data sources, so the production server does not carry a dashboard container. Three alert rules are defined in \texttt{monitoring/prometheus/alerts.yml} (Section~\ref{sec:maintenance}).
 
 \subsection{Ansible and Terraform}
-Ansible~\cite{ansible} playbooks in \texttt{ansible/} prepare a server (\texttt{playbook-deploy-server.yml}), deploy the application (\texttt{playbook-deploy-app.yml}), install Jenkins (\texttt{playbook-jenkins.yml}) and install the backup cron job (\texttt{playbook-backup.yml}). A single \texttt{site.yml} runs them in order. Terraform~\cite{terraform} was used early in the project to create a demo EC2 instance from a Jenkins parameter. That stage and its parameters are now commented out in the \texttt{Jenkinsfile} and the \texttt{terraform/} folder remains for reference, because the production server is long-lived and no longer rebuilt on each run.
+Ansible~\cite{ansible} playbooks in \texttt{ansible/} prepare a server (\texttt{playbook-deploy-server.yml}), deploy the application (\texttt{playbook-deploy-app.yml}), install Jenkins (\texttt{playbook-jenkins.yml}) and install the backup cron job (\texttt{playbook-backup.yml}). A single \texttt{site.yml} runs them in order. Terraform~\cite{terraform} was used early in the project to create a demo EC2 instance from a Jenkins parameter. That stage and its parameters are now disabled (commented out) in the \texttt{Jenkinsfile} because the AWS account changed. The \texttt{terraform/} folder is kept for reference.
 
 \subsection{Kubernetes, Kustomize, kind and kubeconform}
-The \texttt{kubernetes/} folder holds an alternative deployment~\cite{kubernetes}. The \texttt{base/} folder has one manifest per service, a ConfigMap, an example Secret, an Ingress, a NetworkPolicy, PodDisruptionBudgets and HorizontalPodAutoscalers. Two Kustomize~\cite{kustomize} overlays, \texttt{local} and \texttt{production}, change only image tags, replica counts and pull policy. The \texttt{local} overlay is used with kind~\cite{kind}, which runs a cluster inside Docker; helper scripts in \texttt{kubernetes/scripts/} create the cluster, build and load images, and run a smoke test. The rendered manifests are validated with kubeconform~\cite{kubeconform} against Kubernetes 1.31.0; the result recorded in \texttt{kubernetes/docs/verification.md} is 114 of 114 resources valid for the local and production overlays together. The live kind run of 14 December 2026 is reported in Chapter~5. Listing~\ref{lst:kustomize} shows part of the local overlay.
+The \texttt{kubernetes/} folder holds an alternative deployment~\cite{kubernetes}. The \texttt{base/} folder has one manifest per service, a ConfigMap, an example Secret, an Ingress, a NetworkPolicy, PodDisruptionBudgets and HorizontalPodAutoscalers. Two Kustomize~\cite{kustomize} overlays, \texttt{local} and \texttt{production}, adjust the base. The \texttt{local} overlay sets image tags and pull policy, lowers the autoscaler minimum to 1 and removes the Ingress host name. The \texttt{production} overlay sets two replicas for the frontend and the gateway. The \texttt{local} overlay is used with kind~\cite{kind}, which runs a cluster inside Docker; helper scripts in \texttt{kubernetes/scripts/} create the cluster, build and load images, and run a smoke test. The rendered manifests are validated with kubeconform~\cite{kubeconform} against Kubernetes 1.31.0; the result recorded in \texttt{kubernetes/docs/verification.md} is 114 of 114 resources valid for the local and production overlays together. The live kind run of 14 December 2026 is reported in Chapter~5. Listing~\ref{lst:kustomize} shows part of the local overlay.
 
 \begin{lstlisting}[caption={Part of \texttt{kubernetes/overlays/local/kustomization.yaml}},label={lst:kustomize}]
 resources:
@@ -145,7 +145,7 @@ patches:
 The gateway serves an OpenAPI~3 description of all routes~\cite{openapi} and renders it with Swagger UI, so every endpoint can be tried from the browser. The same document is listed in Appendix~C.
 
 \section{Coding Standards}
-The standards in Table~\ref{tab:coding-standards} are enforced by tools wherever possible, so that they do not depend on memory. Much of the Sonar clean-up in the Git history (for example pull requests \#19, \#21, \#22 and \#32) shows the gate catching real issues, which were then fixed in the same branch.
+The standards in Table~\ref{tab:coding-standards} are enforced by tools wherever possible, so that they do not depend on memory. The Git history shows the gate catching real issues, for example in pull requests \#19, \#21, \#22 and \#32, which fixed Sonar findings.
 
 \begin{table}[htbp]
 \caption{Coding Standards Checklist}\label{tab:coding-standards}
@@ -163,15 +163,15 @@ Health endpoints & \texttt{/health} on every service returns 503 when the databa
 Structured logs & One JSON line per event (\texttt{time}, \texttt{service}, fields) via \texttt{appendLog}; passwords and card numbers are never logged & \texttt{auth.log}, \texttt{payments.log}, \texttt{orders.log}; log tests\\
 Consistent error handling & One error handler returns \texttt{\{ error: ... \}} with 400, 413 or 500; async routes use \texttt{wrap} & \texttt{addErrorHandler}, \texttt{wrap}\\
 Naming and layout & Services named \texttt{<domain>-service}; \texttt{camelCase} in code and \texttt{snake\_case} in SQL; one \texttt{server.js} per service & Repository layout\\
-Pull-request workflow & Work on a feature or fix branch, merge into \texttt{main} by pull request; the pipeline runs on the merged code & 41 pull requests on GitHub\\
-Commit identity & Commits carry the author's own name and e-mail, and messages follow a short \texttt{type: summary} form (\texttt{feat}, \texttt{fix}, \texttt{ci}, \texttt{docs}) & \texttt{git log}\\
+Pull-request workflow & Work on a feature or fix branch, merge into \texttt{main} by pull request; the pipeline runs on the merged code & Pull requests \#1 to \#41 on GitHub (from 17 September 2026)\\
+Commit messages & Most messages follow a short \texttt{type: summary} form (\texttt{feat}, \texttt{fix}, \texttt{ci}, \texttt{docs}); the early history is less regular & \texttt{git log}\\
 Dependencies and images & Locked installs with \texttt{npm ci}; scripts blocked; Trivy fails on fixable HIGH or CRITICAL findings & \texttt{Dockerfile}s; \texttt{Jenkinsfile}\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \section{Project Scheduling Tools}
-The work ran from June to December 2026. The plan was kept as a Gantt chart (Fig.~\ref{fig:gantt}) and a module-wise table (Table~\ref{tab:schedule}). The chart groups the work into design, services, CI/CD, security, monitoring, backups, Kubernetes, testing and documentation, and shows which activities overlapped.
+The work ran from 29 June to 31 December 2026: self-study until 9 August, deployment practice until 5 September, the microservices project from 7 September, the midterm in November, and the Kubernetes test on 14 December. The plan was kept as a Gantt chart (Fig.~\ref{fig:gantt}) and a module-wise table (Table~\ref{tab:schedule}). The chart groups the work into design, services, CI/CD, security, monitoring, backups, Kubernetes, testing and documentation, and shows which activities overlapped.
 
 \begin{figure}[htbp]
 \centering
@@ -181,17 +181,17 @@ The work ran from June to December 2026. The plan was kept as a Gantt chart (Fig
 
 \input{data/schedule_table}
 
-Progress was tracked with two sources that need no extra tool. First, GitHub pull requests: each feature or fix has one request, and the repository has 41 of them (\#1 to \#41), so the history reads as a dated list of finished work items. Second, the Jenkins build history, in which every build number is also the image tag, so a deployed version can be traced back to the commit and the test results of that build.
+Progress was tracked with two sources that need no extra tool. First, GitHub pull requests: each feature or fix has one request, and the repository has 41 of them (\#1 to \#41; \#25 was closed without merging), so the history reads as a dated list of finished work items. Second, the Jenkins build history, in which every build number is also the image tag, so a deployed version can be traced back to the commit and the test results of that build.
 
 \section{Testing Techniques and Test Plans}
 \subsection{Levels of Testing}
-\textbf{Unit and API tests.} The Jest suite tests each service's HTTP interface with supertest. The database is replaced by the fake pool, and calls between services are replaced by mocks, so a test checks one service's logic, status codes, bodies, SQL parameters and log output. The suite runs in about ten seconds, so it runs on every build.
+\textbf{Unit and API tests.} The Jest suite tests each service's HTTP interface with supertest. The database is replaced by the fake pool, and calls between services are replaced by mocks, so a test checks one service's logic, status codes, bodies, SQL parameters and log output. The suite runs in about seven seconds, so it runs on every build.
 
 \textbf{Integration tests.} \texttt{docker compose up --build} starts all containers with a real PostgreSQL. Requests then travel through Nginx, the gateway and a service to the database. This checks routing, path rewriting, migrations and the schema relations that mocks cannot cover. After each deployment, \texttt{wait-healthy.sh} repeats a part of this check on the server.
 
 \textbf{System and acceptance tests.} The live site \texttt{https://learning.run.place} is exercised through the browser: registering, logging in, browsing products, using the cart, test-mode payment, and the admin page. The checks use the same accounts and flows a user would use.
 
-\textbf{Security testing.} Three automated checks run in the pipeline: SonarQube static analysis (SAST), the Trivy image scan, and a secret-handling rule (no secrets in the repository; Jenkins credentials only). A manual audit against the OWASP Top~10~\cite{owasp2021} is recorded in \texttt{SECURITY.md}. The payment service works in test mode and does not store full card numbers or security codes, which keeps it clear of the heaviest PCI DSS obligations~\cite{pcidss}.
+\textbf{Security testing.} Three automated checks run in the pipeline: SonarQube static analysis (SAST), the Trivy image scan, and a secret-handling rule (no secrets in the repository; Jenkins credentials only). A manual audit against the OWASP Top~10~\cite{owasp2021} is recorded in \texttt{SECURITY.md}. The payment service works in test mode and does not store full card numbers or security codes, which limits its exposure under PCI DSS~\cite{pcidss}; it is a test-mode demonstration and has not been assessed against that standard.
 
 \textbf{Performance testing.} Apache Bench~\cite{ab} measured latency and throughput at 10, 25, 50 and 100 concurrent connections. The results are shown in Chapter~5 (Fig.~\ref{fig:load-latency}).
 

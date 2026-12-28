@@ -7,11 +7,11 @@ This chapter states what the system must do and under which conditions. It first
 A feasibility study asks whether the project can be completed with the available skills, money, tools and time. The four usual aspects are considered in turn.
 
 \subsection{Technical Feasibility}
-Every tool in the project is open source or has a free tier, is widely documented, and runs on Linux. The core of the system is Node.js \cite{nodejs} with Express \cite{express} and PostgreSQL \cite{postgres}, packaged with Docker \cite{docker} and started with Docker Compose \cite{compose}. The pipeline uses Jenkins \cite{jenkins}, SonarQube \cite{sonarqube} and Trivy \cite{trivy}. Monitoring uses Prometheus \cite{prometheus}, Loki \cite{loki} and Grafana \cite{grafana}. The author had used JavaScript and SQL in coursework and learned the DevOps tools during the training with the help of the mentor.
+Every tool in the project is open source or has a free tier, is widely documented, and runs on Linux. The core of the system is Node.js \cite{nodejs} with Express \cite{express} and PostgreSQL \cite{postgres}, packaged with Docker \cite{docker} and started with Docker Compose \cite{compose}. The pipeline uses Jenkins \cite{jenkins}, SonarQube \cite{sonarqube} and Trivy \cite{trivy}. Monitoring uses Prometheus \cite{prometheus}, Loki \cite{loki} and Grafana \cite{grafana}. The author learned the DevOps tools during the training, first by self-study and then by deploying real applications, before this project began.
 
 The main technical risk was memory. The Jenkins server has two virtual CPUs and 3.7~GB of RAM, and it has to run Jenkins, SonarQube (three Java processes and a database), the Jest tests and Docker builds. Early builds were killed by the Linux out-of-memory killer. This was solved by adding 4~GB of swap, by setting memory limits on the Jenkins and SonarQube containers (\texttt{ci/docker-compose.yml}), and by running the tests and the SonarQube scanner in their own short-lived containers with their own limits. The deploy server runs fifteen application containers plus the proxy and the monitoring agents, and fits because each Node.js service is small and Grafana runs on a developer's computer instead. These measures show that the project is technically feasible on small servers.
 
-Second, the Kubernetes setup needs a cluster, but it is validated without one by checking all manifests with kubeconform \cite{kubeconform} (114 of 114 objects pass) and can be tried locally with kind \cite{kind}. It is therefore not a technical barrier to the main deliverable.
+The Kubernetes setup needs a cluster. The manifests were checked without one using kubeconform \cite{kubeconform} (114 of 114 objects pass), and the setup was then run on a local kind cluster \cite{kind} on 14 December 2026 with no cloud cost. It is therefore not a technical barrier to the main deliverable.
 
 \subsection{Economic Feasibility}
 No software licence is required. The recurring costs come from cloud servers, a domain name and storage. Table~\ref{tab:cost} lists them.
@@ -24,31 +24,31 @@ No software licence is required. The recurring costs come from cloud servers, a 
 \toprule
 \textbf{Item} & \textbf{What is used} & \textbf{Cost basis}\\
 \midrule
-CI server (Server A) & One Amazon EC2 instance (2 vCPU, 3.7~GB RAM) in region \texttt{ap-southeast-2} & Charged per hour while the instance runs; the instance can be stopped when not in use\\
-Deploy server (Server B) & One Amazon EC2 instance with an Elastic IP address & Charged per hour; an Elastic IP is free while attached to a running instance\\
-Domain name & Subdomains of \texttt{run.place} (\texttt{learning}, \texttt{jenkins}) & Low or no cost; the exact price is not recorded in the repository\\
+CI server (Server A) & One Amazon EC2 instance (2 vCPU, 3.7~GB RAM) & Charged per hour while the instance runs; the amount is not recorded in the repository\\
+Deploy server (Server B) & One Amazon EC2 instance with an Elastic IP address & Charged per hour; the amount is not recorded in the repository\\
+Domain name & Subdomains of \texttt{run.place} (\texttt{learning}, \texttt{jenkins}) & Price not recorded in the repository\\
 TLS certificates & Let's Encrypt \cite{letsencrypt} & Free\\
 Image registry & Docker Hub, public repositories under \texttt{gurlx} & Free tier\\
 Source hosting & GitHub, one public repository & Free tier\\
 Backups & Amazon S3 bucket, encrypted objects, local copies kept three days & Charged per GB stored; the database is a few megabytes\\
 Monitoring & Prometheus, Loki, Promtail, cAdvisor and node-exporter on Server B; Grafana on the developer's PC & No licence cost; Grafana uses no server resources\\
-Terraform demo instance & \texttt{t3.micro} (default in \texttt{terraform/variables.tf}) & Disabled since the AWS account changed, so no cost now\\
+Terraform demo instance & \texttt{t3.micro} (default in \texttt{terraform/variables.tf}) & Disabled since the AWS account was changed, so no cost now\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Two servers were chosen on purpose. Running the CI tools on the same host as the application would let a heavy build starve the live site. The cost is two small instances, and no other paid service is needed. The project is therefore affordable for a student, and the largest cost is the compute time of the two instances. Stopping the CI instance between work sessions reduces it further.
+Two servers were chosen on purpose. Running the CI tools on the same host as the application would let a heavy build starve the live site. The cost is two small instances. The largest cost is the compute time of the two instances. The report gives no money figures because the bills are not part of the repository.
 
 \subsection{Operational Feasibility}
 The system is easy to operate by one person. The whole stack is described in a few files: \texttt{docker-compose.prod.yml}, the \texttt{Jenkinsfile}, \texttt{Jenkinsfile.rollback}, the Ansible playbooks, and the monitoring configuration. A new developer can start the full application on a laptop with one command, \texttt{docker compose up}. A normal release needs no manual step: pushing to GitHub is enough. When something goes wrong, the health check fails the build, an alert fires, and the rollback job restores the previous version. The \texttt{GUIDE.md}, \texttt{KNOWLEDGE.md} and per-folder README files record how to build the servers from scratch. The end users need only a web browser.
 
 \subsection{Schedule Feasibility}
-The training ran from 29 June 2026 to 31 December 2026, about six months. The work was divided into stages that each ended with a working, deployed result: the services and gateway, the pipeline and the domain, monitoring, the shop with database and authentication, testing and quality gates, security scanning and rollback, backups, and the Kubernetes setup. Because each stage delivered something usable, a late stage could be reduced without losing earlier ones. The detailed schedule is given in Chapter~4 (Table~\ref{tab:schedule}). The project was completed within the training period.
+The training ran from 29 June 2026 to 31 December 2026, about six months. Weeks 1 to 10 (29 June to 5 September) went into self-study and first deployments, and the microservices project started on 7 September. It was then divided into stages that each ended with a working, deployed result: the services and gateway, the pipeline and the domain, monitoring, the shop with database and authentication, testing and quality gates, security scanning and rollback, backups, and the Kubernetes setup, which passed its kind test on 14 December 2026. Because each stage delivered something usable, a late stage could be reduced without losing earlier ones. The detailed schedule is given in Chapter~4 (Table~\ref{tab:schedule}). The project was completed within the training period.
 
 \section{Software Requirement Specification Document}
 
 \subsection{Purpose and Scope}
-\textbf{Purpose.} This SRS defines the requirements of the Cloud-Native Microservices Platform. It is written for the author, the mentor, the college guide and the examiners, and it is the reference against which the finished system is checked in Chapter~5.
+\textbf{Purpose.} This SRS defines the requirements of the Cloud-Native Microservices Platform. It is written for the author, the industry mentor, the TR-104 Coordinator and Team and the examiners, and it is the reference against which the finished system is checked in Chapter~5.
 
 \textbf{Scope.} The system comprises a web shop made of twelve backend services, an API gateway, a frontend and a PostgreSQL database; the delivery pipeline that builds, tests, scans and deploys it; and the observability, backup and rollback tools that operate it. The system is deployed with Docker Compose on one server. A Kubernetes description of the same application is included as an alternative and is not the production deployment.
 
@@ -168,7 +168,7 @@ The non-functional requirements describe how well the system must work. Table~\r
 \toprule
 \textbf{ID} & \textbf{Attribute} & \textbf{Requirement and target}\\
 \midrule
-NFR-01 & Security: network & Only ports 80, 443 and 22 are open to the public. No backend service or the database is published on the host; Prometheus and Loki ports are limited to the developer's IP address.\\
+NFR-01 & Security: network & Only ports 80, 443 and 22 are open to the public. No backend service or the database is published on the host. The monitoring ports are not meant for public use.\\
 NFR-02 & Security: authentication & Passwords are hashed with bcrypt. The session token is a JWT in an HttpOnly cookie. The gateway refuses to start if \texttt{JWT\_SECRET} is shorter than 16 characters.\\
 NFR-03 & Security: secrets & Passwords, tokens and keys are held in Jenkins credentials and written to a \texttt{.env} file on the server with mode 600. They are not stored in Git.\\
 NFR-04 & Security: card data & Full card numbers and CVC values are never stored or logged (PCI-DSS \cite{pcidss}).\\
@@ -200,8 +200,8 @@ Three kinds of machine take part in the project: the developer's computer, the C
 \textbf{Machine} & \textbf{Specification} & \textbf{Role}\\
 \midrule
 Development machine & 4 or more cores, 8~GB RAM or more, 20~GB free disk, Ubuntu Linux 24.04 or later & Edit code, run the unit tests, start the full stack with Docker Compose, run Grafana\\
-CI server (Server A) & Amazon EC2, 2 vCPU, 3.7~GB RAM, 4~GB swap, region \texttt{ap-southeast-2} & Jenkins, SonarQube and its database, Docker builds, unit tests, Trivy scans\\
-Deploy server (Server B) & Amazon EC2, 2 vCPU, about 4~GB RAM, Elastic IP address, ports 80, 443 and 22 open & Production Docker Compose stack, Prometheus, Loki, Promtail, cAdvisor, node-exporter, backup cron job\\
+CI server (Server A) & Amazon EC2, 2 vCPU, 3.7~GB RAM, 4~GB swap & Jenkins, SonarQube and its database, Docker builds, unit tests, Trivy scans\\
+Deploy server (Server B) & Amazon EC2, 2 vCPU, RAM as sized for 15 application containers (measured idle use is about 250~MiB), Elastic IP address, ports 80, 443 and 22 open & Production Docker Compose stack, Prometheus, Loki, Promtail, cAdvisor, node-exporter, backup cron job\\
 Storage and network & An Amazon S3 bucket, a public IPv4 address and a DNS record for the domain & Backups, public access\\
 \bottomrule
 \end{tabularx}
@@ -282,7 +282,7 @@ Because the project runs on small, shared and partly self-managed infrastructure
 Low RAM on the CI server & Linux out-of-memory killer stopped the Jenkins process during builds & 4~GB swap, memory limits on Jenkins, SonarQube and the database, scanner and tests in separate containers\\
 Jenkins script sandbox & Pipeline failed because of rejected method calls (for example \texttt{System.\allowbreak nanoTime()}) & Removed the rejected calls, used shell commands and plain Groovy, and avoided JSON libraries that the sandbox blocks\\
 Docker-outside-of-Docker paths & Containers started from Jenkins could not see files at the paths Jenkins used & Mounted the \texttt{jenkins\_\allowbreak home} volume by name and set the work directory to the workspace path\\
-SonarQube upgrade & Newer release reported 38 new issues and the gate failed; the scanner token was refused with HTTP 401 & Fixed all issues, passed the token explicitly, added the webhook to Jenkins\\
+SonarQube upgrade & Newer release reported 38 open issues and the gate failed; the scanner token was refused with HTTP 401 & Fixed all issues, passed the token explicitly, added the webhook to Jenkins\\
 TLS and reverse proxy & Certificates could not be issued until DNS and the proxy were correct; WebSocket warning for SonarQube & Used \texttt{nginx-proxy} with \texttt{acme-companion}; corrected the proxy configuration for Jenkins and SonarQube\\
 Secrets in the repository & Infrastructure details were committed in the Jenkinsfile; the first version had hard-coded demo credentials & Moved secrets to Jenkins credentials, wrote the \texttt{.env} on the server with mode 600, ignored \texttt{*.pem}\\
 Workspace clean-up & Checkout failed with ``Failed to delete workspace'' because earlier Terraform containers running as root had left root-owned files & Removed the root-owned cache with a short-lived container before checkout; ran containers as the Jenkins user\\
@@ -304,7 +304,7 @@ AWS account change & The Terraform stage could not run & Disabled the stage and 
 \textbf{Secrets.} The first security review found hard-coded credentials, a fake token, committed server details and a weak \texttt{.gitignore}. The values now come from Jenkins credentials (\texttt{postgres-password}, \texttt{jwt-secret}, the SSH key, the SonarQube token and the chat webhook). The Kubernetes setup reads the same values from a Secret that is created by command and is not stored in Git.
 
 \section{SDLC Model to be Used}
-The project followed an iterative Agile approach with continuous integration and delivery. Work was divided into small increments, usually one feature or one fix per branch. Each increment was developed on a branch, opened as a pull request, built and checked by the pipeline, merged into the main branch and deployed to the live site. The git history shows this rhythm: more than forty pull requests were merged during the project. After each deployment, the dashboards and the feedback of the mentor decided what to do next. Figure~\ref{fig:sdlc} shows the cycle.
+The project followed an iterative Agile approach with continuous integration and delivery. Work was divided into small increments, usually one feature or one fix per branch. Each increment was developed on a branch, opened as a pull request, built and checked by the pipeline, merged into the main branch and deployed to the live site. The git history shows this rhythm: more than forty pull requests were merged during the project. After each deployment, the dashboards and the test results decided what to do next. Figure~\ref{fig:sdlc} shows the cycle.
 
 \begin{figure}[htbp]
 \centering
@@ -315,7 +315,7 @@ The project followed an iterative Agile approach with continuous integration and
   \node[st] (scan) at (2.0,-2.8) {Scan\\Trivy images};
   \node[st] (deploy) at (-2.0,-2.8) {Deploy\\health check};
   \node[st] (monitor) at (-4.4,-0.6) {Monitor\\metrics, alerts};
-  \node[st] (review) at (-3.6,2.2) {Review\\mentor, feedback};
+  \node[st] (review) at (-3.6,2.2) {Review\\results, feedback};
   \draw[arr] (plan) -- (code);
   \draw[arr] (code) -- (build);
   \draw[arr] (build) -- (scan);
@@ -339,7 +339,7 @@ The project followed an iterative Agile approach with continuous integration and
 
 \textbf{How the model was applied.} The iterations were short and ended with a deployed result. Requirements for each iteration were written as a short list of changes, the pull request held the code and tests, the pipeline acted as the test phase, and the post-deploy check and dashboards acted as the first review of the result. Practices from Extreme Programming and DevOps were used: automated tests, small commits, continuous integration, and infrastructure kept in version control. Documentation was updated in the same pull request as the code (\texttt{KNOWLEDGE.md}, \texttt{GUIDE.md} and the folder README files). The model has a cost: without a fixed plan it is easy to keep adding features, so each iteration had to end with a working, tested and deployed state before the next began.
 
-\textbf{Iterations in practice.} Table~\ref{tab:iterations} lists the main iterations of the training period. Each one ended with a merged pull request and a green pipeline run, and the dates come from the Git history and the pull request list (the project schedule is shown in Fig.~\ref{fig:gantt}).
+\textbf{Iterations in practice.} Table~\ref{tab:iterations} lists the main iterations of the training period. Each one ended with merged pull requests, and the dates come from the Git history and the pull request list. Learning and earlier deployments (29 June to 6 September) and the Ansible, ECS, Kubernetes and Argo CD practice of October and November, as well as the midterm report, are not part of this repository, so they do not appear here (the project schedule is shown in Fig.~\ref{fig:gantt}).
 \begin{table}[htbp]
 \centering
 \caption{Main development iterations and their deployed result}
@@ -349,12 +349,12 @@ The project followed an iterative Agile approach with continuous integration and
 \toprule
 \textbf{Iteration} & \textbf{Period (2026)} & \textbf{Deployed result}\\
 \midrule
-1 & Jun--Aug & Learning; Dockerised services, gateway and dashboard running locally with Compose\\
-2 & Sep & Jenkins pipeline with SonarQube, nginx-proxy and Let's Encrypt, Google Chat alerts, Terraform demo (PRs \#1--\#17)\\
-3 & Sep--Oct & Login portal, roles, protected documentation, monitoring with Prometheus, Loki and Grafana (PRs \#18--\#23)\\
-4 & 1--8 Dec & PostgreSQL, JWT authentication, shop, cart and checkout saga, test-mode payments, blocking quality gate (PRs \#24--\#32)\\
+1 & 7--17 Sep & Dockerised services, gateway and dashboard running locally with Compose; Ansible playbooks (first commit 9 Sep)\\
+2 & 17--23 Sep & Jenkins pipeline with SonarQube, nginx-proxy and Let's Encrypt, Google Chat alerts, Terraform demo (PRs \#1--\#17)\\
+3 & 15 Sep--23 Oct & Login portal, roles, protected documentation, monitoring with Prometheus, Loki and Grafana (PRs \#18--\#23)\\
+4 & Dec (merged 8 Dec) & PostgreSQL, JWT authentication, shop, cart and checkout saga, test-mode payments, blocking quality gate (PRs \#24--\#32)\\
 5 & 8--9 Dec & Admin roles, metrics and alerts, backups, Trivy, health check and rollback (PRs \#33--\#37)\\
-6 & 10--11 Dec & Kubernetes setup, SonarQube scanner fixes, detailed architecture page (PRs \#38--\#41)\\
+6 & 11--14 Dec & Kubernetes setup, SonarQube scanner fixes, detailed architecture page (PRs \#38--\#41); kind cluster test passed on 14 Dec\\
 \bottomrule
 \end{tabularx}
 \end{table}

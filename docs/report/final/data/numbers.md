@@ -64,4 +64,4 @@ Run with `python3 validate.py` (HTTP requests via the frontend on :8090): 23 pas
 Git history starts 2026-09-09 (first commit); PRs #1-#41 span 2026-09-17 to 2026-12-11. Bars before 9 Sep (learning, Docker build), the November midterm report and the final-report phase are from the training schedule, not git (grey in the chart). Midterm report is dated November 2026 in midterm_report.tex; the milestone line at 30 Nov is approximate. The Monitoring bar is one day because all its commits are on 15 Sep.
 
 ## Not measured / caveats
-- Kubernetes live-cluster test not run. - Load tests used plain HTTP on the local dev stack (no TLS, one replica each), not production. - Idle sample taken a few seconds after start-up plus 4 warm-up requests.
+- The Kubernetes kind test is NOT part of these load numbers; it was run separately on 14 Dec 2026 (kubernetes/docs/verification.md). - Load tests used plain HTTP on the local dev stack (no TLS, one replica each), not production. - Idle sample taken a few seconds after start-up plus 4 warm-up requests.

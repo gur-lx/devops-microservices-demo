@@ -27,9 +27,7 @@ B13 & Trivy found fixable HIGH and CRITICAL CVEs in all images & 27 findings in 
 B14 & Sonar scanner: \texttt{OutOfMemoryError} (build \#89) & Scanner engine runs in a second JVM that ignored \texttt{SONAR\_\allowbreak SCANNER\_\allowbreak OPTS} & Set \texttt{-Dsonar.\allowbreak scanner.\allowbreak javaOpts=\allowbreak -Xmx1024m} & PR \#39 & High & Fixed \\
 B15 & Jenkins restarted and build \#90 hung in analysis & Analysis needed about 1.7 GB, pushing the 2000 MB Jenkins container over its limit (OOM kill) & Run the scanner in its own container with a 2 GB limit & PR \#40 & High & Fixed \\
 B16 & SonarQube 26.12 webhook to Jenkins blocked & SonarQube blocks webhooks to private addresses by default & Allowed \texttt{172.18.0.0/\allowbreak 16} in SonarQube settings (configuration) & Config, no PR & Medium & Fixed \\
-B17 & GitHub webhook delivery timed out & GitHub allows 10 s; Jenkins answered slowly under memory pressure & Reduced memory pressure with limits and scanner container (\#40) & Config, \#40 & Low & Fixed \\
-B18 & CSS did not load on nested paths & Relative asset URLs on nested paths fell back to \texttt{index.html}, so CSS rendered as text & Absolute asset paths; static-asset location returns a real 404 & \texttt{nginx.\allowbreak conf} & Medium & Fixed \\
-B19 & Swagger UI page broken & Swagger asset requests under \texttt{/api-docs} were not proxied to the gateway & Added \texttt{\textasciicircum{}\textasciitilde{}} proxy location and swagger fix & Commit c8ed56b & Medium & Fixed \\
-B20 & Pipeline could not use the database password & \texttt{postgres-\allowbreak password} credential created as Username with password, while the Jenkinsfile expects Secret text & Recreated it as Secret text & Config, no PR & Medium & Fixed \\
+B17 & CSS did not load on nested paths & Relative asset URLs on nested paths fell back to \texttt{index.html}, so CSS rendered as text & Absolute asset paths; static-asset location returns a real 404 & Commit c8ed56b & Medium & Fixed \\
+B18 & Swagger UI page broken & Swagger asset requests under \texttt{/api-docs} were not proxied to the gateway & Added \texttt{\textasciicircum{}\textasciitilde{}} proxy location and swagger fix & Commit c8ed56b & Medium & Fixed \\
 \end{longtable}
 }

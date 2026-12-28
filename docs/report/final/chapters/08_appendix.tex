@@ -17,7 +17,7 @@ Table~\ref{tab:app-stages} lists the stages of the \texttt{Jenkinsfile}. The pos
 Checkout & Removes root-owned Terraform leftovers through a short-lived container, then checks out the repository & The checkout or the clean-up fails\\
 Unit tests & Runs \texttt{npm ci} and \texttt{npm test} (Jest and supertest, with coverage) in a \texttt{node:20-alpine} container & Any test fails\\
 SonarQube Analysis & Runs the scanner in its own container with an explicit heap, using the coverage report & The scanner reports an error, such as an invalid token\\
-Quality Gate & Waits for the SonarQube result for the project & The gate status is not OK\\
+Quality Gate & Waits for the SonarQube result for the project & The gate status is not OK, or the result does not arrive within 5 minutes\\
 Build images & Builds one image per service from the \texttt{./services} context, tagged with the build tag and \texttt{latest} & A Docker build fails\\
 Trivy image scan & Scans every image for fixable HIGH and CRITICAL vulnerabilities and archives one report per image & Any image has such a finding that is not in \texttt{.trivyignore}\\
 Push images & Logs in to Docker Hub with a Jenkins credential and pushes both tags & Login or push fails\\
@@ -62,7 +62,7 @@ Table~\ref{tab:app-compare} compares the production Compose setup with the Kuber
 \toprule
 \textbf{Aspect} & \textbf{Compose production} & \textbf{Kubernetes alternative}\\
 \midrule
-Scaling & One container per service, fixed & \texttt{replicas} per Deployment and HPAs for the gateway, product and order services (2 to 5 pods at 70\% CPU)\\
+Scaling & One container per service, fixed & \texttt{replicas} per Deployment and HPAs for the gateway, product and order services (2 to 5 pods at 70\% CPU; 1 to 5 in the local kind overlay)\\
 Self-healing & \texttt{restart: unless-stopped} on the same host & Liveness and readiness probes; failed pods are rescheduled onto other nodes\\
 Rolling updates & \texttt{docker compose up -d} recreates containers; a short outage per service is possible & \texttt{RollingUpdate} with \texttt{maxUnavailable: 0}, readiness gates and a \texttt{preStop} sleep\\
 Rollback & Re-run the Jenkins rollback job with an older tag & \texttt{kubectl rollout undo deployment/<name>}\\
@@ -78,7 +78,6 @@ Cost and complexity & One host and a few files & Needs a cluster and more object
 The files of the Kubernetes setup (\texttt{find kubernetes -type f | sort}) are listed below.
 
 \begin{lstlisting}[caption={Files in the kubernetes/ directory},label={lst:ktree}]
-kubernetes/README.md
 kubernetes/base/analytics-service.yaml
 kubernetes/base/api-gateway.yaml
 kubernetes/base/auth-service.yaml
@@ -102,9 +101,11 @@ kubernetes/base/search-service.yaml
 kubernetes/base/secret.example.yaml
 kubernetes/base/shipping-service.yaml
 kubernetes/base/user-service.yaml
+kubernetes/docs/kind-test-2026-12-14.log
 kubernetes/docs/verification.md
 kubernetes/overlays/local/kustomization.yaml
 kubernetes/overlays/production/kustomization.yaml
+kubernetes/README.md
 kubernetes/scripts/build-and-load.sh
 kubernetes/scripts/kind-down.sh
 kubernetes/scripts/kind-up.sh
@@ -162,7 +163,7 @@ GET & /api/stats & analytics-service & No\\
 \chapter*{Annexure I}
 \addcontentsline{toc}{chapter}{Annexure I: Training Completion Certificate}
 \begin{center}\textbf{Training Completion Certificate (AppSmartz, Mohali)}\end{center}
-\todobox[0.6\textheight]{signed training completion certificate from AppSmartz}
+\fbox{\parbox[c][0.6\textheight][c]{0.95\linewidth}{\centering\small\itshape Placeholder: insert the signed training completion certificate issued by AppSmartz here once received. Nothing has been signed yet.}}
 
 \chapter*{Annexure II}
 \addcontentsline{toc}{chapter}{Annexure II: GitHub Repository and Live URLs}
@@ -196,13 +197,13 @@ Table~\ref{tab:app-dsr} summarises the work month by month. June to August and N
 \toprule
 \textbf{Month} & \textbf{Work done}\\
 \midrule
-June 2026 (from 29th) & Onboarding and self-study: Linux, Git, PM2 process management, AWS basics\\
-July 2026 & Self-study of deployment patterns: blue-green deployments, master-slave (primary-replica) storage, Redis, and the core AWS services\\
+June 2026 (from 29th) & Self-study: Linux, Git, PM2 process management, AWS basics\\
+July 2026 & Self-study of deployment patterns: blue-green deployments, master-slave (primary-replica) storage, Redis, and AWS\\
 August 2026 & PHP and Vite/React deployments on AWS EC2 with Nginx, Apache, PM2, SSL and firewall rules; GitHub Actions CI/CD; EC2 storage and RAM issues; Fail2Ban; first study of Prometheus, Loki and Grafana\\
-September 2026 & First commit and frontend dashboard; 10 further microservices and the API gateway with SSL-ready deployment; Ansible playbooks; Prometheus, Loki and Grafana; domain and Docker Hub set-up; SonarQube stages and quality gate; Jenkins reverse proxy with TLS; Google Chat notifications; Terraform EC2 demo; login portal on PostgreSQL with daily S3 backups; roles and access management; Sonar findings fixed (pull requests \#1 to \#22)\\
+September 2026 & Microservices project started on 7 September; first commit and frontend dashboard; 10 further microservices and the API gateway with SSL-ready deployment; Jenkins CI/CD pipeline; Ansible playbooks; Prometheus, Loki and Grafana; domain and Docker Hub set-up; SonarQube stages and quality gate; Jenkins reverse proxy with TLS; Google Chat notifications; Terraform proof of concept (EC2); login portal on PostgreSQL with daily S3 backups; roles and access management; Sonar findings fixed (pull requests \#1 to \#22)\\
 October 2026 & Ansible rolling deployments behind an AWS load balancer; PostgreSQL slow-query alerts; AWS ECS and ECR pipeline; knowledge base, security audit and XSS hardening (pull request \#23)\\
 November 2026 & Kubernetes learning on a local kind cluster (pods, Deployments, Services, ConfigMaps, Secrets, probes, RBAC, rolling updates); Argo CD GitOps flow; multi-container set-up and backup cron jobs for this project; midterm report\\
-December 2026 & Move to the new deploy server; Terraform stage disabled; workspace clean-up fix; blocking quality gate restored; Jest and supertest tests with coverage; shared service kit; test-mode payment gateway; admin roles and page; per-service Prometheus metrics and Grafana dashboards; Trivy scan, post-deploy health check and rollback job; backups with restore; Kubernetes (Kustomize) set-up; SonarScanner moved to its own container (pull requests \#24 to \#41)\\
+December 2026 & Move to the new deploy server; Terraform stage disabled; workspace clean-up fix; blocking quality gate restored; Jest and supertest tests with coverage; shared service kit; test-mode payment gateway; admin roles and page; per-service Prometheus metrics and Grafana dashboards; Trivy scan, post-deploy health check and rollback job; backups with restore; PostgreSQL-backed accounts with JWT sessions, shop and payment pages; Kubernetes (Kustomize) set-up and live test on a kind cluster (14 December); SonarScanner moved to its own container (pull requests \#24 to \#41)\\
 \bottomrule
 \end{tabularx}
 \end{table}
