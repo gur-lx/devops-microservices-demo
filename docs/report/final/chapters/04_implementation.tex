@@ -249,12 +249,12 @@ The two kinds complement each other. Black-box tests prove that the contract is 
 
 \subsection{Quality Gate}
 The \emph{Sonar way} gate judges new code, so old findings cannot hide new ones and new problems cannot be added without notice. Its conditions are:
-\begin{itemize}[itemsep=2pt]
+\begin{enumerate}[itemsep=2pt,label=(\roman*)]
   \item new issues greater than 0 fails the gate (this also covers the reliability, security and maintainability ratings of new code);
   \item coverage on new code below 80\,\% fails;
   \item duplicated lines on new code above 3\,\% fails;
   \item security hotspots reviewed below 100\,\% fails.
-\end{itemize}
+\end{enumerate}
 The pipeline makes the gate blocking in three steps. The \texttt{SonarQube Analysis} stage fails if the scanner returns an error. The \texttt{Quality Gate} stage waits up to five minutes for the server's verdict through a webhook to Jenkins, and calls \texttt{error(...)} when the status is not \texttt{OK}. Because \texttt{Build images}, \texttt{Trivy image scan}, \texttt{Push images} and \texttt{Deploy to server} come later in the file, a red gate means that nothing is built, pushed or deployed. The gate was made blocking in pull request \#29; before that it only reported (commit \texttt{d16c3d3}). Together with the Trivy stage and the post-deploy health check, a change reaches production only after unit tests, static analysis, an image scan and a container health check have all passed.
 
 \section{Maintenance}\label{sec:maintenance}
@@ -292,7 +292,7 @@ Compose runs one container per service on one host, so scaling means a larger se
 
 \subsection{Common Operations}
 The following list is the short runbook used for the live system. Commands run in the deployment folder on the server unless stated otherwise.
-\begin{itemize}[itemsep=2pt]
+\begin{enumerate}[itemsep=2pt,label=(\roman*)]
   \item \textbf{Deploy a change:} merge the pull request into \texttt{main} and start the Jenkins job; watch the stage view until \texttt{Deploy to server} and the health check are green.
   \item \textbf{Roll back:} run the rollback job with the \texttt{IMAGE\_TAG} of the last good build.
   \item \textbf{Check state:} \texttt{docker compose ps}, or \texttt{./wait-healthy.sh 180 5}.
@@ -303,7 +303,7 @@ The following list is the short runbook used for the live system. Commands run i
   \item \textbf{Promote a user to admin:} add the username to \texttt{ADMIN\_USERNAMES} in the pipeline environment and deploy; the role is applied at the next login.
   \item \textbf{Rotate a secret:} change the Jenkins credential (\texttt{postgres-password} or \texttt{jwt-secret}) and redeploy; a new \texttt{jwt-secret} ends all current sessions.
   \item \textbf{Renew certificates:} no action; \texttt{acme-companion} renews them automatically.
-\end{itemize}
+\end{enumerate}
 
 \section{Summary}
 The implementation follows the design of Chapter~3 closely. All fourteen application images are built from the same pattern: a small Express server built on the shared \texttt{service-kit} module, a non-root container and a health endpoint. Quality is enforced by machines rather than by memory. The 366 Jest tests (99.75\% line coverage), the SonarQube quality gate and the Trivy scan each stop the pipeline on failure, so no change reaches the server without passing all three. The deployment is repeatable: Jenkins writes the secrets to a protected \texttt{.env} file, copies one Compose file, starts the stack and waits for every container to report healthy. Maintenance relies on the same automation. A bad release is undone by the rollback job, data is protected by the backup and restore scripts, and problems are noticed through the Prometheus alerts and the Grafana dashboard instead of through user complaints. The measured results of this work are presented in Chapter~5.

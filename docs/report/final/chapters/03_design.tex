@@ -185,12 +185,12 @@ Authentication is owned by \svc{auth-service}. A person registers with a usernam
 
 On success the service signs a JWT whose claims are the account id (\texttt{sub}), the profile id (\texttt{uid}), the username and the role. The token lives for 8 hours by default (\texttt{SESSION\_HOURS}). It is sent to the browser as the cookie \texttt{sid} with these flags:
 
-\begin{itemize}[nosep]
+\begin{enumerate}[nosep,label=(\roman*)]
 \item \textbf{HttpOnly}: page scripts cannot read the cookie, which limits the damage of a cross-site scripting flaw~\cite{owasp2021}.
 \item \textbf{SameSite=Strict}: the browser does not send the cookie on cross-site requests, which defeats cross-site request forgery for the API.
 \item \textbf{Secure}: the cookie travels only over HTTPS. Browsers treat \texttt{http://localhost} as a secure context, so local development still works.
 \item \textbf{Path=/} and \textbf{Max-Age} equal to the token lifetime.
-\end{itemize}
+\end{enumerate}
 
 There are two roles, \texttt{customer} (the default) and \texttt{admin}. Admin status can be given by listing a username in \texttt{ADMIN\_USERNAMES} or by an SQL update. The admin routes of \svc{auth-service} (list, change and delete accounts, statistics) do not trust the role inside the token. They read the current role from the database on every call, so an account that has been demoted or deleted loses access immediately, even while its token is still valid. Failed logins are limited to 5 per account and address in 15 minutes, and registrations to 10 per address per hour; the counters are held in memory in each container. Authentication events (register, login, logout, rate limiting) are appended as JSON lines to \texttt{auth.log}, never including passwords.
 
@@ -365,14 +365,14 @@ Figure~\ref{fig:deploy-k8s} shows the Kubernetes design~\cite{kubernetes,burns20
 \end{figure}
 
 The main design choices are these.
-\begin{itemize}[nosep]
+\begin{enumerate}[nosep,label=(\roman*)]
 \item \textbf{Deployments and Services.} Each of the 14 images has a Deployment and a ClusterIP Service. Deployments use a rolling update with \texttt{maxUnavailable: 0} and \texttt{maxSurge: 1}, so a new pod must be ready before an old one is removed. Pods run as a non-root user with the default seccomp profile, and carry the \texttt{prometheus.io/scrape} annotations for the \texttt{/metrics} path.
 \item \textbf{PostgreSQL.} A StatefulSet with one replica, a 1 Gi PersistentVolumeClaim, a read-only root file system, user 70, all capabilities dropped, and a headless and a normal Service.
 \item \textbf{Autoscaling.} HorizontalPodAutoscalers scale \texttt{api-gateway}, \texttt{product-service} and \texttt{order-service} between 2 and 5 pods at 70\% average CPU utilisation. The \texttt{local} overlay lowers the minimum to 1 for a small kind cluster. This is possible only because sessions are stateless JWTs.
 \item \textbf{Availability.} PodDisruptionBudgets with \texttt{minAvailable: 1} protect the frontend, the gateway, and the product and order services during node drains.
 \item \textbf{Network isolation.} A policy denies all ingress traffic by default. Further policies allow the ingress controller to reach only the frontend, the frontend to reach the gateway, the gateway to reach each service, and the services to reach only the targets they need (for example \svc{order-service} to cart, inventory and payment). Only the seven database-backed services may connect to PostgreSQL. The \texttt{monitoring} namespace may scrape every service.
 \item \textbf{Configuration.} The ConfigMap \texttt{app-config} holds the twelve service URLs, the admin username list, the domain and the log directory. The Secret \texttt{app-secrets} holds \texttt{POSTGRES\_PASSWORD} and \texttt{JWT\_SECRET}. It is created by the operator with \texttt{kubectl create secret}; only a \texttt{secret.example.yaml} is in the repository.
-\end{itemize}
+\end{enumerate}
 
 Compose and Kubernetes differ in scope. Compose suits one small server and starts in seconds. Kubernetes adds scaling, self-healing and policy at the price of a cluster to operate. The design was tested on a single-node kind cluster: all pods became ready, the smoke test passed, the NetworkPolicies blocked an unlabelled pod, a rolling restart under load lost no request and the autoscalers scaled to five replicas. Chapter~5 gives the measured results and compares both setups.
 
@@ -673,14 +673,14 @@ Swagger UI & \texttt{/api-docs} & signed in & Interactive OpenAPI description of
 \end{figure}
 
 \textbf{Design principles.}
-\begin{itemize}[nosep]
+\begin{enumerate}[nosep,label=(\roman*)]
 \item \textbf{Dark and light themes.} The dark theme is the default. A toggle in the header switches to the light theme and stores the choice in the browser (\texttt{localStorage}). A small script in the page header applies the stored theme before the page is painted, so there is no flash of the wrong colours.
 \item \textbf{Accessibility.} Landmarks and \texttt{aria-label} attributes name the navigation, the form fields and the icon-only controls. The theme toggle exposes \texttt{aria-pressed}. Toast messages are in an \texttt{aria-live="polite"} region so that screen readers announce them. The architecture graphic carries a text alternative that describes the whole pipeline.
 \item \textbf{Consistency.} All pages share one stylesheet, one header with the brand and navigation, and the same dialogs for confirmation and payment.
 \item \textbf{Honest feedback.} Errors from the API are shown in plain words (for example ``this username is already registered'' or ``card declined''). The payment page and the account page carry a \emph{TEST MODE} badge, so nobody mistakes the fake gateway for a real one.
 \item \textbf{No stale pages.} The frontend sends \texttt{Cache-Control: no-cache}, so browsers revalidate on each load (a cheap 304 when nothing changed) and never show an old stylesheet beside a new script after a deployment.
 \item \textbf{Least exposure.} The interface never receives the password hash or any card data beyond the brand and the last four digits.
-\end{itemize}
+\end{enumerate}
 
 %======================================================================
 \section{Database Design}

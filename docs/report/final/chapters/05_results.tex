@@ -8,11 +8,11 @@ Three kinds of evidence are used. Screenshots of the new pages and the database 
 \label{sec:res-ui}
 The interface is a set of static pages served by the frontend nginx container (Section~3.4). Table~\ref{tab:ui-pages} lists the pages and Figure~\ref{fig:ui-nav} shows how a visitor moves between them. In practice a visit follows three paths.
 
-\begin{itemize}[itemsep=2pt]
+\begin{enumerate}[itemsep=2pt,label=(\roman*)]
 \item \textbf{Operator path.} The landing dashboard shows the architecture, the health of the frontend, the gateway, the twelve services and PostgreSQL, the API console and live record counts. From there the visitor opens \texttt{/docs} or the Swagger UI.
 \item \textbf{Customer path.} A visitor registers, signs in, browses the shop, fills the cart, pays with a test card and reads the receipt. The account page then lists the orders and payments of that user.
 \item \textbf{Administrator path.} A user with the \texttt{admin} role opens \texttt{/admin} to search accounts, change a role or delete an account.
-\end{itemize}
+\end{enumerate}
 
 Every page has the same header with the brand, the navigation pill and, when a session exists, the user's name and a sign-out button. The dark theme is the default, and a toggle on the landing page switches to the light theme and remembers the choice in the browser. The new screenshots in this chapter use the light theme, because the college format asks for light backgrounds. Pages that need a session send the visitor to \texttt{/login?next=\ldots} first, so a bookmarked link works after signing in.
 
@@ -251,22 +251,22 @@ The 15 containers used 253.1 MiB in total at idle, and the sum of their peaks un
 The midterm report measured \texttt{GET /api/products} with 5\,000 requests at a concurrency of 25 and found 1\,777 requests per second, a mean of 14.1 ms, a p95 of 20 ms and about 220 MiB for 14 containers. The same endpoint and concurrency now give 676.5 requests per second, a mean of 37.0 ms and a p95 of 46 ms, and the 15 containers use 253.1 MiB at idle. Throughput is therefore about 62\% lower (676.5 against 1\,777 requests per second) and the mean latency is 2.6 times higher (37.0 against 14.1~ms). The platform is slower for this request than at the midterm.
 
 The following differences explain the direction, but the size of each effect was not measured separately.
-\begin{itemize}[itemsep=2pt]
+\begin{enumerate}[itemsep=2pt,label=(\roman*)]
 \item At the midterm, product-service answered from an array in memory. It now runs a SQL query against PostgreSQL on each request, which adds a network hop and a query.
 \item The gateway now verifies a session token and applies its routing rules to each call, and the services were extended with validation and logging.
 \item The memory increase of about 33 MiB comes mainly from PostgreSQL (35.8 MiB idle) and the extra work of the Node processes that now talk to the database.
 \item The load generator and the stack share one host, and other containers were running in the second test. The two tests are not strictly comparable (5\,000 against 3\,000 requests, different background load).
-\end{itemize}
+\end{enumerate}
 The newer figures are the more relevant ones for the final product, because the services now do real work. Even so, a mean of 37 ms and no failed request at a concurrency of 25 are well within the target of the SRS (a gateway request in well under 100 ms), but the target was only checked on an idle host at the midterm.
 
 \subsection{Limitations}
-\begin{itemize}[itemsep=2pt]
+\begin{enumerate}[itemsep=2pt,label=(\roman*)]
 \item Apache Bench ran on the same host as the stack, so it competed for the same CPUs. The figures are indicative, and absolute values on separate hardware would differ.
 \item Each point is one run. The dip at a concurrency of 25 shows the size of the run-to-run noise, and no confidence interval was calculated.
 \item The tests used plain HTTP on the development stack with one replica each, not the production server with TLS. On Kubernetes only the rolling restart and the autoscaling were load tested, on a single-node kind cluster (Table~\ref{tab:k8s-tests}); the Compose-versus-Kubernetes throughput was not compared.
 \item Only endpoints without authentication were tested. Checkout and sign-in (bcrypt is deliberately slow) were not measured.
 \item The \texttt{/api/stats} endpoint is the most expensive by design. A cache in analytics-service would reduce its cost, and it is listed as future work.
-\end{itemize}
+\end{enumerate}
 
 %======================================================================
 \section{CI/CD Pipeline Results}
@@ -444,12 +444,12 @@ Table~\ref{tab:bugs} lists the 18 bugs that were found and fixed during the proj
 \input{data/bug_table}
 
 Four of the bugs were the most instructive.
-\begin{itemize}[itemsep=3pt]
+\begin{enumerate}[itemsep=3pt,label=(\roman*)]
 \item \textbf{B02 (empty Terraform directory).} Jenkins runs inside a container and uses the host's Docker daemon. A bind mount path that is valid inside the Jenkins container therefore points to a different, empty place on the host. The fix was to mount the named volume by name. The lesson is that paths in a Docker-outside-of-Docker setup belong to the host.
 \item \textbf{B04 and B05 (sandbox errors).} The Jenkins script sandbox rejects some Groovy calls and does not keep top-level variables as fields. Both failures were found only by running the pipeline, because they cannot be tested outside Jenkins. The fix was small, but it took three builds to find, which shows why a pipeline needs the same testing as code.
 \item \textbf{B13 (vulnerabilities in every image).} The Trivy scan reported 27 findings in the frontend image and 51 in each Node image. Most came from operating-system packages and from npm itself, which the services do not need at run time. Upgrading the packages and removing npm brought the count to zero and made the images smaller. The lesson is that a runtime image should contain only what it runs.
 \item \textbf{B14 and B15 (scanner memory).} The scanner started a second JVM that ignored the memory option, and the analysis (about 1.7 GB) pushed Jenkins over its container limit and restarted it. Running the scanner in its own container with a separate limit removed the problem, and the analysis stage then took 56 s in build \#91. The lesson is to give heavy work its own resource limit, so that one stage cannot take down the CI server.
-\end{itemize}
+\end{enumerate}
 
 %======================================================================
 \section{User Feedback Summary}

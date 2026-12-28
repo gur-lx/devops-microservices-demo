@@ -53,25 +53,25 @@ The training ran from 29 June 2026 to 31 December 2026, about six months. Weeks 
 \textbf{Scope.} The system comprises a web shop made of twelve backend services, an API gateway, a frontend and a PostgreSQL database; the delivery pipeline that builds, tests, scans and deploys it; and the observability, backup and rollback tools that operate it. The system is deployed with Docker Compose on one server. A Kubernetes description of the same application is included as an alternative and is not the production deployment.
 
 The following are outside the scope of the system:
-\begin{itemize}[itemsep=2pt]
+\begin{enumerate}[itemsep=2pt,label=(\roman*)]
   \item real payment processing. The gateway works in test mode and no money moves;
   \item e-mail or SMS delivery. The notification service only records messages;
   \item multi-region or multi-server production, and auto-scaling in production (this exists only in the Kubernetes manifests);
   \item distributed tracing;
   \item provisioning of cloud servers from the pipeline (the Terraform stage is disabled, and the servers were created by hand and configured with Ansible).
-\end{itemize}
+\end{enumerate}
 
 \textbf{Definitions.} \emph{FR} means functional requirement and \emph{NFR} means non-functional requirement. \emph{Saga} is a sequence of local transactions, each with a compensating action, used instead of a distributed transaction \cite{garcia1987saga}. \emph{Quality gate} is a pass or fail rule applied to the results of code analysis.
 
 \subsection{Users and Actors}
 Five kinds of actors use the system. Figure~\ref{fig:usecase} shows what each of them can do.
-\begin{itemize}[itemsep=2pt]
+\begin{enumerate}[itemsep=2pt,label=(\roman*)]
   \item \textbf{Visitor.} A person who is not signed in. A visitor can see the landing page, browse the product catalogue, search, register and sign in.
   \item \textbf{Registered user.} A signed-in customer. A user can manage a cart, check out with a test card, and see their own orders and payments.
   \item \textbf{Admin.} A registered user whose user name is listed in the \texttt{ADMIN\_USERNAMES} setting. An admin has the rights of a registered user and can also open the roles page to list, change and delete accounts, and see the platform statistics. API documentation is open to any signed-in user.
   \item \textbf{Developer.} The engineer who changes the code, pushes it to GitHub, starts the rollback job and looks at the dashboards and alerts.
   \item \textbf{Jenkins.} An automated actor. It reacts to a push, runs the pipeline and deploys the result. It also posts the build result to a Google Chat space.
-\end{itemize}
+\end{enumerate}
 
 \begin{figure}[htbp]
 \centering
@@ -242,14 +242,14 @@ Web browser & Chrome or Firefox & Users, Swagger UI, dashboards\\
 \textbf{Software interfaces.} The services talk to each other and to the gateway over HTTP with JSON bodies. Services reach PostgreSQL through the \texttt{pg} client and the \texttt{DATABASE\_URL} setting. The API is described in OpenAPI 3 \cite{openapi}. Internal routes under \texttt{/internal/} (stock reserve and release, charge and refund) are not routed by the gateway.
 
 \textbf{External services.} The pipeline uses the following outside services.
-\begin{itemize}[itemsep=2pt]
+\begin{enumerate}[itemsep=2pt,label=(\roman*)]
   \item GitHub: source code, pull requests, and a webhook that starts Jenkins.
   \item Docker Hub: storage of the 14 images.
   \item Let's Encrypt: certificates through the ACME protocol \cite{rfc8555}.
   \item Amazon S3: encrypted backups.
   \item Google Chat: build and backup notifications through a webhook.
   \item The SonarQube server, which calls Jenkins back through a webhook when an analysis has finished.
-\end{itemize}
+\end{enumerate}
 
 \textbf{Hardware and network interfaces.} Jenkins reaches the deploy server over SSH on port 22 with a key held as a Jenkins credential. Public traffic enters on ports 80 and 443 only. The Jenkins web interface is served at \url{https://jenkins.run.place} and SonarQube at \texttt{/sonar} on the same host, both behind an Nginx reverse proxy.
 

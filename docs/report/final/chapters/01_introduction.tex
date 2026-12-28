@@ -14,29 +14,22 @@ The remainder of this chapter states the category of the project, its objectives
 
 \section{Project Category}
 The project belongs to the following categories.
-\begin{itemize}[itemsep=2pt]
+\begin{enumerate}[itemsep=2pt,label=(\roman*)]
   \item \textbf{Industrial training project.} It was done as the six-month industrial training (TR-104) of the B.Tech Computer Science and Engineering programme, in a working engineering team, with a mentor from the company.
   \item \textbf{DevOps.} The main subject is the path from source code to a monitored production system: continuous integration, continuous delivery, quality and security checks, infrastructure as code, observability, backup and rollback \cite{humble2010,forsgren2018}.
   \item \textbf{Cloud-native web application.} The application is built from small services packaged as container images, configured through environment variables and designed to be replaced and restarted at any time \cite{newman2021,twelvefactor}.
   \item \textbf{Internet-based system.} Users reach it through a browser over HTTPS on a public domain. The servers run on Amazon EC2 instances.
   \item \textbf{Application and infrastructure.} The work covers both the application code (Node.js services and a browser frontend) and the infrastructure that builds, runs and watches it (Jenkins, Docker Compose, Kubernetes manifests, Prometheus, Loki, Grafana, Ansible and Terraform).
-\end{itemize}
-
-\section{Objectives}
-The objectives below start from those in the project synopsis. They are stated so that each one can be checked against the finished system, and Chapter~5 reports the result for each.
-\begin{enumerate}[itemsep=3pt,label=\textbf{O\arabic*.}]
-  \item \textbf{Build the shop as independent services.} Implement twelve Node.js/Express services, each in its own container with a \texttt{/health} endpoint, behind one API gateway. Seven of them use the shared PostgreSQL database, each in its own schema, and none is published on the host network.
-  \item \textbf{Provide a working shop with safe checkout.} Support registration, sign-in with a bcrypt-hashed password and a JWT in an HttpOnly cookie, a product catalogue, a persistent cart, and a checkout saga across the order, cart, inventory and payment services. Stock must never go negative, and a failed payment must release the reserved stock.
-  \item \textbf{Automate delivery from every commit.} A single Jenkins pipeline must check out the code, run the unit tests, analyse the code with SonarQube, build 14 images, scan them with Trivy, push them to Docker Hub and deploy them to the server over SSH, without manual steps.
-  \item \textbf{Stop bad changes before production.} Fail the build if any unit test fails, if the SonarQube quality gate is not passed, or if Trivy finds a fixable high or critical vulnerability. Fail the deployment if any container is not running and healthy within 180 seconds.
-  \item \textbf{Cover the code with automated unit tests.} Write Jest tests for every service so that line coverage is above 95\%. The finished suite has 366 tests with about 99.75\% line coverage.
-  \item \textbf{Serve the platform securely on a public domain.} Provide HTTPS with automatically renewed Let's Encrypt certificates \cite{rfc8555,letsencrypt}, keep every backend service off the public network, and keep secrets out of the source repository.
-  \item \textbf{Make the system observable.} Export request counts and latencies from every service, scrape them with Prometheus, collect logs with Loki and Promtail, define alert rules for service failure, high error rate and high latency, and present the data on a Grafana dashboard.
-  \item \textbf{Make the system recoverable.} Back up the database and logs to S3 with a restore script, and provide a rollback job that redeploys any earlier image tag.
-  \item \textbf{Show a second deployment target.} Provide Kubernetes manifests for the same images, with autoscaling, disruption budgets and network policies, validated against the Kubernetes schemas, while Docker Compose remains the production deployment.
-  \item \textbf{Automate servers and document the work.} Keep Ansible playbooks and Terraform code for server set-up, and document the system in the repository, in Swagger/OpenAPI, and in this report.
 \end{enumerate}
 
+\section{Objectives}
+The objectives are stated so that each one can be checked against the finished system. Chapter~5 reports the result for each.
+\begin{enumerate}[itemsep=3pt,label=\textbf{O\arabic*.}]
+  \item \textbf{Build the shop as independent services.} Twelve Node.js services and an API gateway, each in its own container, sharing one PostgreSQL database with one schema per service.
+  \item \textbf{Automate and guard delivery.} One Jenkins pipeline that tests, scans (SonarQube, Trivy), builds, pushes and deploys every commit, and stops on a failed test, quality gate or vulnerability scan.
+  \item \textbf{Make the system observable and recoverable.} Metrics, logs and alerts with Prometheus, Loki and Grafana, plus S3 backups, restore and a rollback job.
+  \item \textbf{Provide a second deployment target.} Kubernetes manifests for the same images, tested on a kind cluster, while Docker Compose stays in production.
+\end{enumerate}
 \section{Problem Formulation}
 A monolithic application is built, tested and released as a single unit. A small change to one feature forces the whole application to be rebuilt and redeployed, a fault in one module can stop everything, and the parts cannot be scaled or released independently \cite{newman2021,fowler2014}. Manual deployment adds further risk. Steps are forgotten or done in a different order, the test and production environments drift apart, secrets are copied by hand, and afterwards nobody can say with certainty which version is running.
 
@@ -72,7 +65,7 @@ The system that this project replaces is the usual way a small web application i
 \textbf{Little monitoring.} The state of the server is checked by logging in and reading log files. A failure is usually noticed when a user reports it.
 
 \textbf{Drawbacks.} The main weaknesses of this arrangement are listed below.
-\begin{itemize}[itemsep=2pt]
+\begin{enumerate}[itemsep=2pt,label=(\roman*)]
   \item A change to one module needs a full rebuild and redeployment, so releases are large, infrequent and risky.
   \item A bug or memory leak in one module can bring down the whole application.
   \item The application can only be scaled as a whole, even if only one feature is under load.
@@ -82,7 +75,7 @@ The system that this project replaces is the usual way a small web application i
   \item Secrets are shared by hand, and are easily committed to the repository by mistake.
   \item Without metrics and central logs, faults are found late and are hard to diagnose.
   \item Backups, if any, are copies of files made by hand, and have never been tested by a restore.
-\end{itemize}
+\end{enumerate}
 
 \section{Proposed System}
 The proposed system replaces the monolith with independent containers and replaces manual work with a pipeline. Figure~\ref{fig:proposed} shows the main parts in one picture, and the paragraphs after it describe them.
@@ -146,7 +139,7 @@ The live landing page of the system contains its own architecture diagram, shown
 
 \section{Unique Features of the System}
 The following features distinguish this project from a basic tutorial deployment of microservices.
-\begin{itemize}[itemsep=3pt]
+\begin{enumerate}[itemsep=3pt,label=(\roman*)]
   \item \textbf{Complete shop, not stubs.} Registration, sign-in, catalogue, cart, checkout, order history and an admin page work end to end on live data.
   \item \textbf{Saga-based checkout.} A purchase spans the order, cart, inventory and payment services. Stock is reserved first and released again if the payment fails, so there is no distributed transaction and no oversold item.
   \item \textbf{Schema per service in one PostgreSQL instance.} Each service owns its tables in its own schema, which keeps the data separate without running seven database servers on a small host. All services connect with the same database user, so the separation is by schema and convention, not by separate database roles.
@@ -160,5 +153,4 @@ The following features distinguish this project from a basic tutorial deployment
   \item \textbf{Backups with restore.} The script \texttt{backup.sh} takes a consistent \texttt{pg\_dump} of the database together with the logs, uploads the archive to S3 with server-side encryption, and \texttt{restore.sh} reverses it.
   \item \textbf{Two deployment setups from one set of images.} Docker Compose with \texttt{nginx-proxy} is the production deployment. The Kubernetes setup \cite{kubernetes,kustomize} uses a Kustomize base with local and production overlays, HorizontalPodAutoscalers, PodDisruptionBudgets, NetworkPolicies, an Ingress and a StatefulSet for PostgreSQL. Its manifests pass kubeconform validation (114 of 114). On a local kind cluster on 14 December 2026, all 15 pods became ready, the smoke test passed 8 of 8 checks, a rolling restart under load caused no failed requests, and the autoscalers grew from one to five replicas.
   \item \textbf{Built for a small server.} The CI server has 3.7~GB of RAM, so memory limits, swap and a separate container for the SonarQube scanner were added so that one heavy job cannot kill Jenkins.
-  \item \textbf{Infrastructure as code kept ready.} Ansible playbooks configure the servers \cite{ansible}. The Terraform code \cite{terraform} that created a demonstration EC2 instance from the pipeline is kept, but the stage is disabled because the AWS account was changed.
-\end{itemize}
+  \end{enumerate}

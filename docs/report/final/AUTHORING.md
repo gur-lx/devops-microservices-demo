@@ -49,7 +49,7 @@ rfc7519, provos1999bcrypt, prometheus, loki, grafana, nginx, rfc8555, letsencryp
 openapi, jest, owasp2021, pcidss, twelvefactor, ab, kubeconform
 
 ## Fixed facts
-- Student: Gurpiyar Singh, URN 2302529, Class Roll 2315072, B.Tech CSE batch 2023–2027, GNDEC Ludhiana.
+- Student: Gurpiyar Singh, URN 2302529 (use the URN only; do not print the class roll number), B.Tech CSE batch 2023–2027, GNDEC Ludhiana.
 - Training: AppSmartz, 2nd Floor, Quark City, Sector 75, Mohali, Punjab 160059. DevOps Intern from 29-06-2026 to 31-12-2026. Mentor Mr. Harshdeep Singla (Tech Lead). TR-104 Coordinator and Team (report submitted to): Prof. Jaswant Singh Taur, Prof. Harkomalpreet Kaur, Prof. Jagdeep Kaur, Dr. Lovejit Singh. There is no named college guide; do not name one. Principal Dr. Sehijpal Singh. HOD CSE Dr. Kiran Jyoti.
 - Live site: https://learning.run.place. CI: https://jenkins.run.place (SonarQube at /sonar). Repo: https://github.com/gur-lx/devops-microservices-demo.
 - 12 backend services, an API gateway and a frontend, plus PostgreSQL: 15 application containers in production Compose. Monitoring adds Prometheus, node-exporter, cAdvisor, Loki and Promtail, with Grafana on a local PC.
