@@ -1,0 +1,326 @@
+
+######## VERSIONS
+13:08:19
+Client Version: v1.35.11
+Kustomize Version: v5.7.1
+kind v0.33.0 go1.26.7 linux/amd64
+
+######## NODES
+13:08:19
+NAME                   STATUS   ROLES           AGE     VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                       KERNEL-VERSION             CONTAINER-RUNTIME
+msdemo-control-plane   Ready    control-plane   5m44s   v1.37.0   172.20.0.4    <none>        Debian GNU/Linux 13 (trixie)   7.0.0-48-generic (amd64)   containerd://2.3.4
+
+######## RESOURCES
+13:08:19
+NAME                                   READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/analytics-service      1/1     1            1           2m10s
+deployment.apps/api-gateway            1/1     1            1           2m10s
+deployment.apps/auth-service           1/1     1            1           2m10s
+deployment.apps/cart-service           1/1     1            1           2m10s
+deployment.apps/frontend               1/1     1            1           2m10s
+deployment.apps/inventory-service      1/1     1            1           2m10s
+deployment.apps/notification-service   1/1     1            1           2m10s
+deployment.apps/order-service          1/1     1            1           2m10s
+deployment.apps/payment-service        1/1     1            1           2m10s
+deployment.apps/product-service        1/1     1            1           2m10s
+deployment.apps/review-service         1/1     1            1           2m10s
+deployment.apps/search-service         1/1     1            1           2m10s
+deployment.apps/shipping-service       1/1     1            1           2m10s
+deployment.apps/user-service           1/1     1            1           2m10s
+
+NAME                        READY   AGE
+statefulset.apps/postgres   1/1     2m10s
+
+NAME                           TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)    AGE
+service/analytics-service      ClusterIP   10.96.182.15    <none>        3012/TCP   2m10s
+service/api-gateway            ClusterIP   10.96.131.111   <none>        8080/TCP   2m10s
+service/auth-service           ClusterIP   10.96.137.186   <none>        3009/TCP   2m10s
+service/cart-service           ClusterIP   10.96.85.97     <none>        3004/TCP   2m10s
+service/frontend               ClusterIP   10.96.253.42    <none>        8080/TCP   2m10s
+service/inventory-service      ClusterIP   10.96.31.144    <none>        3005/TCP   2m10s
+service/notification-service   ClusterIP   10.96.134.32    <none>        3007/TCP   2m10s
+service/order-service          ClusterIP   10.96.222.52    <none>        3003/TCP   2m10s
+service/payment-service        ClusterIP   10.96.73.40     <none>        3006/TCP   2m10s
+service/postgres               ClusterIP   10.96.35.46     <none>        5432/TCP   2m10s
+service/postgres-headless      ClusterIP   None            <none>        5432/TCP   2m10s
+service/product-service        ClusterIP   10.96.26.118    <none>        3002/TCP   2m10s
+service/review-service         ClusterIP   10.96.130.141   <none>        3008/TCP   2m10s
+service/search-service         ClusterIP   10.96.247.148   <none>        3011/TCP   2m10s
+service/shipping-service       ClusterIP   10.96.72.85     <none>        3010/TCP   2m10s
+service/user-service           ClusterIP   10.96.116.122   <none>        3001/TCP   2m10s
+
+NAME                                                  REFERENCE                    TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/api-gateway       Deployment/api-gateway       cpu: 4%/70%   1         5         1          2m9s
+horizontalpodautoscaler.autoscaling/order-service     Deployment/order-service     cpu: 4%/70%   1         5         1          2m9s
+horizontalpodautoscaler.autoscaling/product-service   Deployment/product-service   cpu: 4%/70%   1         5         1          2m9s
+
+NAME                                         MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/api-gateway       1               N/A               0                     2m9s
+poddisruptionbudget.policy/frontend          1               N/A               0                     2m9s
+poddisruptionbudget.policy/order-service     1               N/A               0                     2m9s
+poddisruptionbudget.policy/product-service   1               N/A               0                     2m9s
+
+NAME                                 CLASS   HOSTS   ADDRESS     PORTS   AGE
+ingress.networking.k8s.io/frontend   nginx   *       localhost   80      2m9s
+
+NAME                                                                   POD-SELECTOR                                  AGE
+networkpolicy.networking.k8s.io/allow-ingress-controller-to-frontend   app.kubernetes.io/name=frontend               2m9s
+networkpolicy.networking.k8s.io/allow-to-analytics-service             app.kubernetes.io/name=analytics-service      2m9s
+networkpolicy.networking.k8s.io/allow-to-api-gateway                   app.kubernetes.io/name=api-gateway            2m9s
+networkpolicy.networking.k8s.io/allow-to-auth-service                  app.kubernetes.io/name=auth-service           2m9s
+networkpolicy.networking.k8s.io/allow-to-cart-service                  app.kubernetes.io/name=cart-service           2m9s
+networkpolicy.networking.k8s.io/allow-to-inventory-service             app.kubernetes.io/name=inventory-service      2m9s
+networkpolicy.networking.k8s.io/allow-to-notification-service          app.kubernetes.io/name=notification-service   2m9s
+networkpolicy.networking.k8s.io/allow-to-order-service                 app.kubernetes.io/name=order-service          2m9s
+networkpolicy.networking.k8s.io/allow-to-payment-service               app.kubernetes.io/name=payment-service        2m9s
+networkpolicy.networking.k8s.io/allow-to-postgres                      app.kubernetes.io/name=postgres               2m9s
+networkpolicy.networking.k8s.io/allow-to-product-service               app.kubernetes.io/name=product-service        2m9s
+networkpolicy.networking.k8s.io/allow-to-review-service                app.kubernetes.io/name=review-service         2m9s
+networkpolicy.networking.k8s.io/allow-to-search-service                app.kubernetes.io/name=search-service         2m9s
+networkpolicy.networking.k8s.io/allow-to-shipping-service              app.kubernetes.io/name=shipping-service       2m9s
+networkpolicy.networking.k8s.io/allow-to-user-service                  app.kubernetes.io/name=user-service           2m9s
+networkpolicy.networking.k8s.io/default-deny-ingress                   <none>                                        2m9s
+
+######## PODS
+13:08:19
+NAME                                   READY   STATUS    RESTARTS   AGE     IP            NODE                   NOMINATED NODE   READINESS GATES
+analytics-service-5cd7cd6b6d-mjzlc     1/1     Running   0          2m10s   10.244.0.11   msdemo-control-plane   <none>           <none>
+api-gateway-6577b6464-t99zx            1/1     Running   0          2m10s   10.244.0.9    msdemo-control-plane   <none>           <none>
+auth-service-8584458c79-qd26m          1/1     Running   0          2m10s   10.244.0.10   msdemo-control-plane   <none>           <none>
+cart-service-78f6b785c-czxp9           1/1     Running   0          2m10s   10.244.0.12   msdemo-control-plane   <none>           <none>
+frontend-546cb88c97-8nv6c              1/1     Running   0          2m10s   10.244.0.13   msdemo-control-plane   <none>           <none>
+inventory-service-6b58b4768-mzptp      1/1     Running   0          2m10s   10.244.0.14   msdemo-control-plane   <none>           <none>
+notification-service-97d88bcbd-9765x   1/1     Running   0          2m9s    10.244.0.16   msdemo-control-plane   <none>           <none>
+order-service-848f779548-kx9fv         1/1     Running   0          2m9s    10.244.0.17   msdemo-control-plane   <none>           <none>
+payment-service-85977bbbcf-bsvh8       1/1     Running   0          2m9s    10.244.0.18   msdemo-control-plane   <none>           <none>
+postgres-0                             1/1     Running   0          2m9s    10.244.0.24   msdemo-control-plane   <none>           <none>
+product-service-79fcdfdb75-q2scg       1/1     Running   0          2m9s    10.244.0.19   msdemo-control-plane   <none>           <none>
+review-service-59994f79f7-szklr        1/1     Running   0          2m9s    10.244.0.20   msdemo-control-plane   <none>           <none>
+search-service-8586b855cc-msppj        1/1     Running   0          2m8s    10.244.0.21   msdemo-control-plane   <none>           <none>
+shipping-service-5b5b9bc65f-6h8vk      1/1     Running   0          2m8s    10.244.0.22   msdemo-control-plane   <none>           <none>
+user-service-54bf8d977c-7wmmc          1/1     Running   0          2m8s    10.244.0.23   msdemo-control-plane   <none>           <none>
+
+######## INGRESS ROOT
+13:08:19
+GET / via ingress: 200
+{"status":"ok","service":"api-gateway"}
+
+
+######## SMOKE TEST
+13:08:19
+PASS GET / (200)
+PASS GET /gateway-health (200)
+PASS GET /api/products count (12)
+PASS register (201)
+PASS login (200)
+PASS add to cart (201)
+PASS checkout declined card (402)
+PASS checkout valid card (201)
+smoke exit=0
+
+######## NETWORKPOLICY
+13:08:22
+pod/np-probe created
+probe -> api-gateway:8080/health : 000 (exit 28)
+probe -> product-service:3002/health : 000 (exit 28)
+probe -> postgres:5432 : 000 (exit 28)
+
+######## ZERO-DOWNTIME ROLLOUT (ab through ingress during rollout restart)
+13:08:47
+deployment.apps/api-gateway scaled
+deployment.apps/product-service scaled
+Waiting for deployment "api-gateway" rollout to finish: 1 of 2 updated replicas are available...
+deployment "api-gateway" successfully rolled out
+Waiting for deployment "product-service" rollout to finish: 1 of 2 updated replicas are available...
+deployment "product-service" successfully rolled out
+deployment.apps/api-gateway restarted
+deployment.apps/product-service restarted
+Waiting for deployment "api-gateway" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "api-gateway" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "api-gateway" rollout to finish: 1 old replicas are pending termination...
+deployment "api-gateway" successfully rolled out
+deployment "product-service" successfully rolled out
+Complete requests:      14138
+Failed requests:        0
+Requests per second:    313.84 [#/sec] (mean)
+Time per request:       31.864 [ms] (mean)
+  95%     94
+  99%    105
+ 100%   2595 (longest request)
+
+######## ROLLOUT HISTORY + ROLLBACK
+13:09:36
+deployment.apps/api-gateway 
+REVISION  CHANGE-CAUSE
+1         <none>
+2         <none>
+
+deployment.apps/api-gateway rolled back
+Waiting for deployment "api-gateway" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment spec update to be observed...
+Waiting for deployment "api-gateway" rollout to finish: 1 out of 4 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 1 out of 4 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 1 out of 4 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 2 out of 4 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 2 out of 4 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 2 out of 4 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 2 out of 4 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 2 out of 4 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 3 out of 4 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 3 out of 4 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 3 out of 4 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 3 out of 4 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment spec update to be observed...
+Waiting for deployment "api-gateway" rollout to finish: 4 out of 5 new replicas have been updated...
+Waiting for deployment "api-gateway" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "api-gateway" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "api-gateway" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "api-gateway" rollout to finish: 1 old replicas are pending termination...
+deployment "api-gateway" successfully rolled out
+deployment.apps/api-gateway 
+REVISION  CHANGE-CAUSE
+2         <none>
+3         <none>
+
+
+######## HPA BEFORE
+13:10:01
+deployment.apps/api-gateway scaled
+deployment.apps/product-service scaled
+NAME              REFERENCE                    TARGETS              MINPODS   MAXPODS   REPLICAS   AGE
+api-gateway       Deployment/api-gateway       cpu: <unknown>/70%   1         5         1          4m11s
+order-service     Deployment/order-service     cpu: 4%/70%          1         5         1          4m11s
+product-service   Deployment/product-service   cpu: 20%/70%         1         5         1          4m11s
+NAME                                   CPU(cores)   MEMORY(bytes)   
+analytics-service-5cd7cd6b6d-mjzlc     1m           12Mi            
+api-gateway-6577b6464-2cx9b            1m           12Mi            
+auth-service-8584458c79-qd26m          1m           17Mi            
+cart-service-78f6b785c-czxp9           1m           16Mi            
+frontend-546cb88c97-8nv6c              1m           13Mi            
+inventory-service-6b58b4768-mzptp      1m           15Mi            
+notification-service-97d88bcbd-9765x   1m           12Mi            
+order-service-848f779548-kx9fv         1m           17Mi            
+payment-service-85977bbbcf-bsvh8       1m           15Mi            
+postgres-0                             11m          44Mi            
+product-service-796c95d474-s5x65       1m           15Mi            
+review-service-59994f79f7-szklr        1m           12Mi            
+search-service-8586b855cc-msppj        1m           12Mi            
+shipping-service-5b5b9bc65f-6h8vk      1m           12Mi            
+user-service-54bf8d977c-7wmmc          1m           15Mi            
+
+######## HPA LOAD (ab c=50 for 150s on /api/products)
+13:10:21
+--- t=15s
+api-gateway       Deployment/api-gateway       cpu: 4%/70%   1     5     1     4m27s
+order-service     Deployment/order-service     cpu: 4%/70%   1     5     1     4m27s
+product-service   Deployment/product-service   cpu: 4%/70%   1     5     4     4m27s
+--- t=30s
+api-gateway       Deployment/api-gateway       cpu: 4%/70%    1     5     4     4m42s
+order-service     Deployment/order-service     cpu: 4%/70%    1     5     1     4m42s
+product-service   Deployment/product-service   cpu: 36%/70%   1     5     5     4m42s
+--- t=45s
+api-gateway       Deployment/api-gateway       cpu: 896%/70%   1     5     5     4m57s
+order-service     Deployment/order-service     cpu: 4%/70%     1     5     1     4m57s
+product-service   Deployment/product-service   cpu: 321%/70%   1     5     5     4m57s
+--- t=60s
+api-gateway       Deployment/api-gateway       cpu: 863%/70%   1     5     5     5m12s
+order-service     Deployment/order-service     cpu: 4%/70%     1     5     1     5m12s
+product-service   Deployment/product-service   cpu: 560%/70%   1     5     5     5m12s
+--- t=75s
+api-gateway       Deployment/api-gateway       cpu: 350%/70%   1     5     5     5m27s
+order-service     Deployment/order-service     cpu: 4%/70%     1     5     1     5m27s
+product-service   Deployment/product-service   cpu: 306%/70%   1     5     5     5m27s
+--- t=90s
+api-gateway       Deployment/api-gateway       cpu: 167%/70%   1     5     5     5m42s
+order-service     Deployment/order-service     cpu: 4%/70%     1     5     1     5m42s
+product-service   Deployment/product-service   cpu: 68%/70%    1     5     5     5m42s
+--- t=105s
+api-gateway       Deployment/api-gateway       cpu: 271%/70%   1     5     5     5m57s
+order-service     Deployment/order-service     cpu: 4%/70%     1     5     1     5m57s
+product-service   Deployment/product-service   cpu: 179%/70%   1     5     5     5m57s
+--- t=120s
+api-gateway       Deployment/api-gateway       cpu: 668%/70%   1     5     5     6m12s
+order-service     Deployment/order-service     cpu: 4%/70%     1     5     1     6m12s
+product-service   Deployment/product-service   cpu: 450%/70%   1     5     5     6m12s
+--- t=135s
+api-gateway       Deployment/api-gateway       cpu: 661%/70%   1     5     5     6m27s
+order-service     Deployment/order-service     cpu: 4%/70%     1     5     1     6m27s
+product-service   Deployment/product-service   cpu: 446%/70%   1     5     5     6m27s
+--- t=150s
+api-gateway       Deployment/api-gateway       cpu: 180%/70%   1     5     5     6m43s
+order-service     Deployment/order-service     cpu: 4%/70%     1     5     1     6m43s
+product-service   Deployment/product-service   cpu: 144%/70%   1     5     5     6m43s
+Complete requests:      49175
+Failed requests:        0
+Requests per second:    327.83 [#/sec] (mean)
+
+######## HPA AFTER LOAD
+13:12:53
+NAME              REFERENCE                    TARGETS         MINPODS   MAXPODS   REPLICAS   AGE
+api-gateway       Deployment/api-gateway       cpu: 180%/70%   1         5         5          6m43s
+order-service     Deployment/order-service     cpu: 4%/70%     1         5         1          6m43s
+product-service   Deployment/product-service   cpu: 144%/70%   1         5         5          6m43s
+NAME              READY   UP-TO-DATE   AVAILABLE   AGE
+api-gateway       5/5     5            5           6m44s
+product-service   5/5     5            5           6m44s
+order-service     1/1     1            1           6m44s
+NAME                                   CPU(cores)   MEMORY(bytes)   
+analytics-service-5cd7cd6b6d-mjzlc     1m           12Mi            
+api-gateway-6577b6464-2cx9b            74m          21Mi            
+api-gateway-6577b6464-5mg5l            52m          28Mi            
+api-gateway-6577b6464-8zgx7            42m          25Mi            
+api-gateway-6577b6464-bzfxt            32m          26Mi            
+api-gateway-6577b6464-tb4qw            62m          25Mi            
+auth-service-8584458c79-qd26m          1m           18Mi            
+cart-service-78f6b785c-czxp9           1m           16Mi            
+frontend-546cb88c97-8nv6c              244m         16Mi            
+inventory-service-6b58b4768-mzptp      1m           15Mi            
+notification-service-97d88bcbd-9765x   1m           12Mi            
+order-service-848f779548-kx9fv         1m           17Mi            
+payment-service-85977bbbcf-bsvh8       1m           15Mi            
+postgres-0                             46m          69Mi            
+product-service-796c95d474-bk9mf       29m          25Mi            
+product-service-796c95d474-lbjxk       42m          26Mi            
+product-service-796c95d474-mgmcx       37m          26Mi            
+product-service-796c95d474-s5x65       53m          26Mi            
+product-service-796c95d474-slrfj       19m          26Mi            
+review-service-59994f79f7-szklr        1m           12Mi            
+search-service-8586b855cc-msppj        1m           11Mi            
+shipping-service-5b5b9bc65f-6h8vk      1m           13Mi            
+user-service-54bf8d977c-7wmmc          1m           15Mi            
+Events:
+  Type     Reason                        Age                    From                       Message
+  ----     ------                        ----                   ----                       -------
+  Warning  FailedGetResourceMetric       6m28s (x2 over 6m43s)  horizontal-pod-autoscaler  failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedComputeMetricsReplicas  6m28s (x2 over 6m43s)  horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Normal   SuccessfulRescale             3m13s                  horizontal-pod-autoscaler  New size: 4; reason: cpu resource utilization (percentage of request) above target
+  Normal   SuccessfulRescale             2m58s                  horizontal-pod-autoscaler  New size: 5; reason: cpu resource utilization (percentage of request) above target
+  Warning  FailedGetResourceMetric       2m43s (x3 over 6m13s)  horizontal-pod-autoscaler  failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+  Warning  FailedComputeMetricsReplicas  2m43s (x3 over 6m13s)  horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+  Normal   SuccessfulRescale             2m28s                  horizontal-pod-autoscaler  New size: 4; reason:
+  Normal   SuccessfulRescale             2m13s                  horizontal-pod-autoscaler  New size: 5; reason:
+Events:
+  Type     Reason                        Age                    From                       Message
+  ----     ------                        ----                   ----                       -------
+  Warning  FailedGetResourceMetric       6m28s (x2 over 6m43s)  horizontal-pod-autoscaler  failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedComputeMetricsReplicas  6m28s (x2 over 6m43s)  horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedGetResourceMetric       3m28s (x8 over 6m13s)  horizontal-pod-autoscaler  failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+  Warning  FailedComputeMetricsReplicas  3m28s (x8 over 6m13s)  horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+  Normal   SuccessfulRescale             3m13s                  horizontal-pod-autoscaler  New size: 4; reason: cpu resource utilization (percentage of request) above target
+  Normal   SuccessfulRescale             2m58s                  horizontal-pod-autoscaler  New size: 5; reason: cpu resource utilization (percentage of request) above target
+  Normal   SuccessfulRescale             2m43s                  horizontal-pod-autoscaler  New size: 4; reason:
+  Normal   SuccessfulRescale             2m28s                  horizontal-pod-autoscaler  New size: 5; reason:
+
+######## SELF-HEALING (delete a pod)
+13:12:53
+deleting pod/user-service-54bf8d977c-7wmmc
+pod "user-service-54bf8d977c-7wmmc" deleted from microservices namespace
+NAME                            READY   STATUS    RESTARTS   AGE
+user-service-54bf8d977c-67zpk   1/1     Running   0          25s
+
+######## DONE
+13:13:18
