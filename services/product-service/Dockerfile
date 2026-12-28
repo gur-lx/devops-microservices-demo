@@ -1,6 +1,8 @@
 # Build context is ./services so the shared helpers in services/shared can be copied in.
 FROM node:20-alpine
 # Pull in Alpine security fixes released after the base image was built.
+# APK_REFRESH changes daily (set by Jenkins) so Docker re-runs the upgrade instead of reusing a stale cached layer.
+ARG APK_REFRESH=none
 RUN apk upgrade --no-cache
 ENV NODE_ENV=production
 WORKDIR /app

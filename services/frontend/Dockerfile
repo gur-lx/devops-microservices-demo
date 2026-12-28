@@ -3,6 +3,8 @@
 FROM nginxinc/nginx-unprivileged:alpine
 # Pull in Alpine security fixes released after the base image was built (needs root; drop back to nginx user).
 USER root
+# APK_REFRESH changes daily (set by Jenkins) so Docker re-runs the upgrade instead of reusing a stale cached layer.
+ARG APK_REFRESH=none
 RUN apk upgrade --no-cache
 USER 101
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
