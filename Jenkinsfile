@@ -207,7 +207,9 @@ pipeline {
                     timedStage('Build images') {
                         SERVICES.split(' ').each { svc ->
                             // Context is ./services so images can include the shared helpers in services/shared.
-                            sh "docker build -f ./services/${svc}/Dockerfile -t ${REGISTRY}/${svc}:${IMAGE_TAG} -t ${REGISTRY}/${svc}:latest ./services"
+                            // --pull + APK_REFRESH (changes daily): without them Docker reuses the cached `apk upgrade` layer from
+                            // an earlier build, so new Alpine fixes (e.g. busybox CVEs in build #94) never reach the image and Trivy fails.
+                            sh "docker build --pull --build-arg APK_REFRESH=\$(date +%Y%m%d) -f ./services/${svc}/Dockerfile -t ${REGISTRY}/${svc}:${IMAGE_TAG} -t ${REGISTRY}/${svc}:latest ./services"
                         }
                     }
                 }
