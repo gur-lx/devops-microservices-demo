@@ -17,7 +17,7 @@ Master file: `final_report.tex` (report class, preamble, title page). It `\input
 ## Chapter files (TOC per template)
 | File | Content |
 |---|---|
-| 00_frontmatter | Certificate (company letterhead sample, blanks), Candidate declaration, Abstract (≤1500 words), Acknowledgement, List of Figures, List of Tables, Abbreviations, Contents |
+| 00_frontmatter | Certificate (the signed AppSmartz original, pasted as an image), Candidate declaration, Abstract (≤1500 words), Acknowledgement, List of Figures, List of Tables, Abbreviations, Contents |
 | 01_introduction | Ch 1: 1.1 Introduction to Project, 1.2 Project Category, 1.3 Objectives, 1.4 Problem Formulation, 1.5 Identification/Recognition of Need, 1.6 Existing System, 1.7 Proposed System, 1.8 Unique Features |
 | 02_requirements | Ch 2: 2.1 Feasibility Study, 2.2 SRS, 2.3 Validation, 2.4 Expected Hurdles, 2.5 SDLC Model |
 | 03_design | Ch 3: 3.1 Design Approach, 3.2 Detail Design, 3.3 Structured Tools (DFD 0/1, use case, sequence, activity), 3.4 UI Design, 3.5 Database Design (ER), 3.6 Methodology |
@@ -25,7 +25,7 @@ Master file: `final_report.tex` (report class, preamble, title page). It `\input
 | 05_results | Ch 5: 5.1 UI Representation, 5.2 Snapshots with Details, 5.3 Backend Database Representation, 5.4 Performance, 5.5 Compose vs Kubernetes, 5.6 Bug tracking, 5.7 User feedback |
 | 06_conclusion | Ch 6: Conclusion (≤2 pages), Future Scope (Table "Future Feature Suggestions") |
 | 07_references | `\begin{thebibliography}` with the keys below, IEEE/GNDEC style |
-| 08_appendix | Appendix A (Jenkinsfile stages), B (Compose vs K8s files), C (API endpoints), Annexure I/II/III |
+| 08_appendix | Appendix A (Jenkinsfile stages), B (Compose vs K8s files), C (API endpoints), Annexure I/II |
 
 ## Shared evidence (written by the evidence agent to `data/` and `img/`)
 - `img/load_latency.png`: p50/p95/p99 latency vs concurrency (10/25/50/100), combined for several endpoints. Label `fig:load-latency`.
