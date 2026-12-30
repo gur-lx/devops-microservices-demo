@@ -1,0 +1,143 @@
+10-08-2026	WOrked on the php application Deployments, PHP childs/FPM ,MYphpAdmin DIrectly on the ubuntu	Yes
+11-08-2026	Configure the nginx/SSL/Firewall WOrk for ASTROTTS	Yes
+12-08-2026	WOrked on the Nginx/APACHE HTTP server midules and how it can be used	Yes
+13-08-2026	Work on the APAche/nginx configuration practically implemented on the AWS EC2 instances	Yes
+14-08-2026	started Learning the NEw TEch GRAVITEE AN API MANAGEMENT gui tool and reviswed all previous tasks	Yes
+15-08-2026	---HOLIDAY----	
+16-08-2026	---HOLIDAY----	
+17-08-2026	WOrked on the EC2 storage and the ram issue for the deployment process	Yes
+18-08-2026	Working on the AWS VIte+React app deployment on the AWS EC2 extended Storage version	Yes
+19-08-2026	Vite/React Application Deployment & CI/CD Setup. Deployed the application on AWS EC2 with Nginx, PM2, SSL, DNS, and configured automated GitHub Actions CI/CD deployment.	Yes
+20-08-2026	Migrated Saksham Sir’s data to the new laptop, learned about Windows-based instances, upgraded the CI/CD workflow, and learned troubleshooting techniques for system errors during data migration.	Yes
+21-08-2026	Learned Prometheus, Loki & Grafana, observability pillars, Docker Compose setup, and basic PromQL queries.	Yes
+22-08-2026	---HOLIDAY----	
+23-08-2026	---HOLIDAY----	
+24-08-2026	Studied Fail2Ban, its alternatives, and explored obtaining a static IP from Netplus.	Yes
+25-08-2026	Worked on system administration tasks, Google Chat/Chrome troubleshooting, and prepared requirements for a physical data center.	Yes
+26-08-2026	Troubleshot Windows/Google Chat issues and researched remote access to company CCTV cameras through the firewall.	Yes
+27-08-2026	Worked on AWS EC2/Fail2Ban setup and analyzed system resource utilization and optimization.	Yes
+28-08-2026	---HOLIDAY----	
+29-08-2026	---HOLIDAY----	
+30-08-2026	---HOLIDAY----	
+31-08-2026	Checked RAM configuration and studied DevOps resource allocation, container optimization, autoscaling, and OOM handling.	Yes
+01-09-2026	Website deployment on physical server, studied README and deployment requirements, and requested Coursera access for the DevOps Pro specialization.	Yes
+02-09-2026	Analyzed server resource allocation and optimization strategies for Vite apps/containers, including CPU/RAM limits, peak-load performance, idle resource usage, and OOM process termination.	Yes
+03-09-2026	Troubleshot Ubuntu boot configuration, investigated SD-WAN/firewall WAN routing and public IP selection, checked primary/backup links, and fixed/analyzed router timezone settings.	Yes
+04-09-2026	Continued DevOps/server optimization work, reviewing resource utilization, container performance, networking, and system-level troubleshooting.	Yes
+05-09-2026	---HOLIDAY----	
+06-09-2026	---HOLIDAY----	
+07-09-2026	Study and implement a microservices architecture with proper CI/CD deployment, ensuring deployments are triggered only after a PR is reviewed and merged into the main branch—not directly from feature/development branches.	Yes
+08-09-2026	Studied and implemented microservices architecture with separate Jenkins and development servers for CI/CD deployment.	Yes
+09-09-2026	Worked on Git branching and CI/CD workflow to ensure deployment occurs only after PR merge into the main branch.	Yes
+10-09-2026	Studied server resource allocation and monitoring strategies for application performance optimization.	Yes
+11-09-2026	added 10 new backend services (orders, cart, inventory, payments, notifications, reviews, auth, shipping, search, analytics) and wired them through the API gateway and dashboard. Project progress: architecture expansion phase.	Yes
+12-09-2026	---HOLIDAY----	
+13-09-2026	---HOLIDAY----	
+14-09-2026	Resolved pending IT tickets; set up SSL/HTTPS for the live project domain, updated the Jenkins deployment pipeline, and pushed all changes to GitHub.	Yes
+15-09-2026	---HOLIDAY---	Yes
+16-09-2026	Added SonarQube quality gate to Jenkins, resized server, consolidated Docker Compose with memory limits, fixed token and OOM bugs, refreshed dashboard.	Yes
+17-09-2026	Set up jenkins.run.place reverse proxy with Let’s Encrypt SSL, enabled PR-only branch protection, added Google Chat build notifications.	Yes
+18-09-2026	---HOLIDAY---	
+19-09-2026	---HOLIDAY---	
+20-09-2026	---HOLIDAY---	
+21-09-2026	Migrated project from 2 EC2 instances to self-hosted server (23 containers, HTTPS via Tailscale Funnel); learned Linux admin and AWS Lambda/S3.	Yes
+22-09-2026	Built Jenkins → Terraform proof-of-concept provisioning one EC2 instance, fixed three bugs, added destroy-on-demand parameter.	Yes
+23-09-2026	Fixed architecture SVG overlap, built Documentation page, added Jenkins PEM artifacts and BUILD/DESTROY parameters, restarted Grafana.	Yes
+24-09-2026	Published private GitHub repo, made /ask 3x faster, deployed to guriserver, load-tested, built GitHub Actions CI/CD.	Yes
+25-09-2026	Added user accounts and auth, SQLite backup with nightly cron, UI improvements, fixed backend offline issue, tests 52→79.	Yes
+26-09-2026	---HOLIDAY---	
+27-09-2026	---HOLIDAY---	
+28-09-2026	Wrote S3 backup script with upload-only IAM role, 30-day lifecycle rule, and daily 02:30 UTC cron.	Yes
+29-09-2026	Built AWS SNS backup-status notification script, scheduled via cron and integrated with Jenkins.	Yes
+30-09-2026	Built rolling-deployment CI/CD for three servers and set up ALB with target group and health checks.	Yes
+01-10-2026	---HOLIDAY---	
+02-10-2026	---HOLIDAY---	
+03-10-2026	---HOLIDAY---	
+04-10-2026	---HOLIDAY---	
+05-10-2026	Added second Ansible server, fixed NAT gateway issue causing nginx playbook failure, re-ran successfully.	Yes
+06-10-2026	---HOLIDAY---	Yes
+07-10-2026	Scaled Ansible web group to two servers, fixed NAT issue, reviewed ALB architecture, designed CI/CD flow diagram.	Yes
+08-10-2026	Verified Ansible lab, reviewed ALB + ASG architecture, found IAM permission blocker, drafted ALB + ASG plan.	Yes
+09-10-2026	Built Ansible rolling-CD pipeline, wired into Jenkins with webhook, started public LB (blocked by security group).	Yes
+10-10-2026	---HOLIDAY---	
+11-10-2026	---HOLIDAY---	
+12-10-2026	Built PostgreSQL slow-query monitoring with Prometheus and Google Chat alerts, validated end-to-end.	Yes
+13-10-2026	Reviewed and tuned the PostgreSQL slow-query alert thresholds, and documented the Prometheus rules and Google Chat webhook setup.	Yes
+14-10-2026	Built Grafana panels for slow queries, connections and query latency, and tested the alerts with simulated load.	Yes
+15-10-2026	Studied AWS ECS and ECR (clusters, task definitions, services, image repositories) and planned the deployment pipeline.	Yes
+16-10-2026	Created ECR repositories and pushed the first Docker images of the microservices project. Prepared the ECS task definitions.	Yes
+17-10-2026	---HOLIDAY---	
+18-10-2026	---HOLIDAY---	
+19-10-2026	---HOLIDAY---	
+20-10-2026	---HOLIDAY---	
+21-10-2026	Worked on the AWS ECS and AWS ECR make a whole working pipeline for our microservices project that handles the auto deploy inculing the metrices and the ELB and should be deployed on the targated EC2 s .	Yes
+22-10-2026	Configured the ECS services on EC2 instances with an Application Load Balancer, target groups and health checks.	Yes
+23-10-2026	Set up the automated image build, push to ECR and ECS service update in the CI/CD pipeline.	Yes
+24-10-2026	---HOLIDAY---	
+25-10-2026	---HOLIDAY---	
+26-10-2026	Added CloudWatch metrics, logs and alarms for the ECS services and the load balancer.	Yes
+27-10-2026	Tested the full pipeline end to end (commit, build, ECR, ECS, ELB). Fixed task placement and health check failures.	Yes
+28-10-2026	Tested rolling deployments and rollbacks on the ECS services, and tuned CPU and memory limits.	Yes
+29-10-2026	Wrote documentation for the ECS and ECR pipeline and handed it over with a walkthrough.	Yes
+30-10-2026	Completed the AWS ECS and ECR work, reviewed security groups and IAM roles, and cleaned up unused resources.	Yes
+31-10-2026	---HOLIDAY---	
+01-11-2026	---HOLIDAY---	
+02-11-2026	Started learning Kubernetes: architecture, pods, deployments, services and namespaces.	Yes
+03-11-2026	Set up a local kind cluster and practised kubectl commands (get, describe, logs, apply, rollout).	Yes
+04-11-2026	Learned ConfigMaps, Secrets, probes, resource limits and labels, and deployed sample apps.	Yes
+05-11-2026	Studied Kubernetes security basics: RBAC, service accounts and certificate management.	Yes
+06-11-2026	Created the basic CSR configurations for Kubernetes and tested certificate signing and approval.	Yes
+07-11-2026	---HOLIDAY---	
+08-11-2026	---HOLIDAY---	
+09-11-2026	---HOLIDAY---	
+10-11-2026	---HOLIDAY---	
+11-11-2026	---HOLIDAY---	
+12-11-2026	Built a full-stack demo app (Express, SQLite, JS frontend) and a Bitbucket CI/CD pipeline with tests, build, artifacts and manual deploy steps, both with and without Docker.	Yes
+13-11-2026	Set up an AWS EC2 server (Node, Docker, systemd) and deployed from the Bitbucket pipeline using SSH keys and repository variables. Fixed the deploy errors.	Yes
+14-11-2026	---HOLIDAY---	
+15-11-2026	---HOLIDAY---	
+16-11-2026	Installed Argo CD on a local Kubernetes cluster and built a GitOps flow: a Bitbucket pipeline commits the version change and Argo CD syncs it to the cluster.	Yes
+17-11-2026	Practised Kubernetes pods, exec sessions and Argo CD self-heal and sync, and completed the basic CSR configs.	Yes
+18-11-2026	Started the college project: a multi-container microservice deployment. Planned the services and wrote the container setup for each one.	Yes
+19-11-2026	Continued the college project. Connected the containers so the services can talk to each other and tested the full stack.	Yes
+20-11-2026	Studied Kubernetes Deployments, including rolling updates and rollbacks, and practised updating the container image version.	Yes
+21-11-2026	---HOLIDAY---	
+22-11-2026	---HOLIDAY---	
+23-11-2026	Added cron jobs for automated backups in the college project and tested that they run on schedule.	Yes
+24-11-2026	Tested restoring from the backups and fixed the issues found in the backup scripts.	Yes
+25-11-2026	Worked on a company server task: cleared memory on the running PROD servers safely, without downtime.	Yes
+26-11-2026	Updated the CI/CD pipelines to match the new requirements and fixed the errors from the test runs.	Yes
+27-11-2026	Continued the pipeline updates and verified the builds and deploys end to end.	Yes
+28-11-2026	---HOLIDAY---	
+29-11-2026	---HOLIDAY---	
+30-11-2026	Continued the Kubernetes learning: Services and how pods are exposed inside and outside the cluster.	Yes
+01-12-2026	Studied ConfigMaps and Secrets and practised passing configuration into pods.	Yes
+02-12-2026	Worked on the college project: cleaned up the cron and backup setup and the service configuration.	Yes
+03-12-2026	Handled more company PROD server tasks, memory cleanup and monitoring checks.	Yes
+04-12-2026	Made further pipeline changes for the new requirements and tested them.	Yes
+05-12-2026	---HOLIDAY---	
+06-12-2026	---HOLIDAY---	
+07-12-2026	Studied Kubernetes health probes and resource requests and limits.	Yes
+08-12-2026	Continued the college project work and fixed the remaining issues in the multi-container deployment.	Yes
+09-12-2026	Continued Kubernetes learning and worked on the pipeline and PROD server tasks.	Yes
+10-12-2026	Covered Kubernetes up to Pod Disruption Budgets (PDB), including how they limit voluntary disruptions during node drains and upgrades. Also fixed the local kind cluster's expired API server certificate.	Yes
+11-12-2026	worked on the project which is to be submitted to the colege and make a fresh pipeline for thos which also include the trivy scan and many new checks and handles sone basic sysadmin tasks on the daily purposes	Yes
+12-12-2026	---HOLIDAY---	
+13-12-2026	---HOLIDAY---	
+14-12-2026	Work on the Oracle cloud make a free tier accoun t and make the new instances and workrd on it new things to know like ingrees ,egresws tables and shapes of the cloud	Yes
+15-12-2026	Documented the Kubernetes (Kustomize) setup of the college project and the results of the local kind cluster test: pods ready, smoke test, rolling restart under load.	Yes
+16-12-2026	Started writing the final project report in LaTeX in the GNDEC major project format: introduction, requirements and design chapters.	Yes
+17-12-2026	Collected evidence for the report: Jenkins stage view, SonarQube quality gate, Grafana dashboards and screenshots of the live site.	Yes
+18-12-2026	Ran Apache Bench load tests through nginx and the API gateway and recorded latency, throughput and container memory and CPU use for the results chapter.	Yes
+19-12-2026	---HOLIDAY---	
+20-12-2026	---HOLIDAY---	
+21-12-2026	Wrote the implementation and results chapters of the report: Jest test counts and coverage, Trivy scan results, backups and the Kubernetes test.	Yes
+22-12-2026	Prepared the report appendix (key code, scripts and how to reproduce) and the list of figures, list of tables and references.	Yes
+23-12-2026	Prepared the month-wise work summary and the project schedule (Gantt chart) of the report from the daily status reports and Git history.	Yes
+24-12-2026	Fact-checked the report against the code, the pull request list and the Git history, and corrected the wording.	Yes
+25-12-2026	Proofread the report and checked the figures, tables, captions and cross-references after rebuilding the PDF.	Yes
+26-12-2026	---HOLIDAY---	
+27-12-2026	---HOLIDAY---	
+28-12-2026	Fixed the Trivy findings (busybox CVEs) by stopping Docker from reusing a stale apk upgrade layer in the image build (build #94), and merged pull requests #42 and #43. Revised the report objectives.	Yes
+29-12-2026	Added the signed AppSmartz certificate to the report, removed placeholder text, and merged pull request #44.	Yes
+30-12-2026	Checked the front pages and structure of the final report against the college format, replaced the college logo, and added sample reviews to the review service for the demo shop.	Yes
